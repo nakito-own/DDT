@@ -58,7 +58,7 @@ class DdtGlassNavigationRail extends StatelessWidget {
             ],
             const Spacer(),
             Container(
-              height: 1,
+              height: DdtTheme.borderWidth,
               margin: EdgeInsets.symmetric(
                 horizontal: DdtTheme.shellSizeOf(context, 6),
                 vertical: DdtTheme.shellSizeOf(context, 6),
@@ -243,7 +243,7 @@ class _NavigationRailItemState extends State<_NavigationRailItem>
                 decoration: BoxDecoration(
                   color: backgroundColor,
                   borderRadius: itemRadius,
-                  border: Border.all(color: borderColor),
+                  border: Border.all(color: borderColor, width: DdtTheme.borderWidth),
                 ),
                 child: TweenAnimationBuilder<Color?>(
                   tween: ColorTween(end: foregroundColor),
@@ -375,9 +375,9 @@ class _MaterialTooltipBox extends StatelessWidget {
           fontSize: _fontSize(platform),
         ),
         BoxDecoration(
-          color: const Color(0xFF171B24).withValues(alpha: 0.94),
+          color: const Color(0xFF1A1B20).withValues(alpha: 0.94),
           borderRadius: const BorderRadius.all(Radius.circular(6)),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.20), width: DdtTheme.borderWidth),
         ),
       ),
       Brightness.light => (

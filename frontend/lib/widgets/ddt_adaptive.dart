@@ -104,7 +104,7 @@ class _SectionSheetRegistration {
   });
 
   String title;
-  FaIconData icon;
+  IconData icon;
   BuildContext hostContext;
   WidgetBuilder buildChild;
 }
@@ -113,7 +113,7 @@ class _SectionSheetRegistration {
 class DdtSectionSheetController extends ChangeNotifier {
   _SectionSheetRegistration? _current;
   String _title = '';
-  FaIconData _icon = DdtIcons.sliders;
+  IconData _icon = DdtIcons.sliders;
   bool _sheetOpen = false;
   int _sheetToken = 0;
   ModalRoute<void>? _sheetRoute;
@@ -121,7 +121,7 @@ class DdtSectionSheetController extends ChangeNotifier {
 
   bool get hasSheet => _current != null;
   String get title => _title;
-  FaIconData get icon => _icon;
+  IconData get icon => _icon;
 
   void bind(_SectionSheetRegistration registration) {
     if (_disposed) return;
@@ -323,7 +323,7 @@ class DdtAdaptiveSectionColumns extends StatefulWidget {
   final Widget sidebar;
   final Widget body;
   final String sheetTitle;
-  final FaIconData sheetIcon;
+  final IconData sheetIcon;
 
   @override
   State<DdtAdaptiveSectionColumns> createState() =>
@@ -415,7 +415,7 @@ class _SectionBottomSheet extends StatelessWidget {
   });
 
   final String title;
-  final FaIconData icon;
+  final IconData icon;
   final Widget child;
 
   @override

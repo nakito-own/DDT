@@ -172,9 +172,9 @@ class _NodelinePromptRouteState extends State<_NodelinePromptRoute> {
       math.max(180.0, media.size.height - bottom - 32),
     );
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final surface = dark ? const Color(0xFF10131A) : Colors.white;
-    final border = dark ? const Color(0xFF262B38) : const Color(0xFFDCE3EE);
-    final titleColor = dark ? const Color(0xFFF1F5F9) : const Color(0xFF182232);
+    final surface = dark ? const Color(0xFF121417) : Colors.white;
+    final border = dark ? const Color(0xFF292B32) : const Color(0xFFDCE3EE);
+    final titleColor = dark ? const Color(0xFFF2F4F5) : const Color(0xFF182232);
 
     final card = FadeTransition(
       opacity: _curved,
@@ -311,11 +311,11 @@ class _PromptFieldState extends State<_PromptField> {
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final focused = _focus.hasFocus;
-    final fill = dark ? const Color(0xB812151E) : const Color(0xB8FFFFFF);
+    final fill = dark ? const Color(0xB815161B) : const Color(0xB8FFFFFF);
     final border = focused
         ? _kPromptPrimary
-        : (dark ? const Color(0xFF363D4E) : const Color(0xFFC4CFE0));
-    final hintColor = (dark ? const Color(0xFF94A3B8) : const Color(0xFF64748B))
+        : (dark ? const Color(0xFF393D47) : const Color(0xFFC4CFE0));
+    final hintColor = (dark ? const Color(0xFF99A1AC) : const Color(0xFF64748B))
         .withValues(alpha: 0.72);
 
     return AnimatedContainer(
@@ -343,7 +343,7 @@ class _PromptFieldState extends State<_PromptField> {
         autofocus: true,
         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
           fontSize: 14,
-          color: dark ? const Color(0xFFF1F5F9) : const Color(0xFF182232),
+          color: dark ? const Color(0xFFF2F4F5) : const Color(0xFF182232),
         ),
         cursorColor: _kPromptPrimary,
         textInputAction: TextInputAction.done,
@@ -402,11 +402,11 @@ class _PromptButtonState extends State<_PromptButton> {
         side = Colors.white.withValues(alpha: 0.14);
       case _PromptButtonKind.neutral:
         final hoverFill = dark
-            ? const Color(0xFF0C0E14)
+            ? const Color(0xFF0D0F12)
             : const Color(0xFFF6F8FC);
         fill = _hovered ? hoverFill : hoverFill.withValues(alpha: 0);
-        foreground = dark ? const Color(0xFFF1F5F9) : const Color(0xFF182232);
-        side = dark ? const Color(0xFF363D4E) : const Color(0xFFC4CFE0);
+        foreground = dark ? const Color(0xFFF2F4F5) : const Color(0xFF182232);
+        side = dark ? const Color(0xFF393D47) : const Color(0xFFC4CFE0);
     }
 
     return MouseRegion(

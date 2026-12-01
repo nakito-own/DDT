@@ -562,7 +562,7 @@ class SessionService:
         os_name: str | None,
         ip_country: str | None,
     ) -> None:
-        """Fill device fields captured before this metadata existed. Later logins keep theirs."""
+        """Fill a missing device name and OS. Refresh the IP location when it is known."""
         if not any((device_name, os_name, ip_country)):
             return
         with get_db() as conn:
@@ -572,13 +572,8 @@ class SessionService:
                     UPDATE app_sessions
                     SET device_name = COALESCE(device_name, %s),
                         os_name = COALESCE(os_name, %s),
-                        ip_country = COALESCE(ip_country, %s)
+                        ip_country = COALESCE(%s, ip_country)
                     WHERE token_hash = %s
-                      AND (
-                        device_name IS NULL
-                        OR os_name IS NULL
-                        OR ip_country IS NULL
-                      )
                     """,
                     (device_name, os_name, ip_country, token_hash),
                 )

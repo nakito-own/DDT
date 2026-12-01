@@ -3,7 +3,6 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
-import '../theme/ddt_icons.dart';
 import '../theme/ddt_theme.dart';
 import '../theme/ddt_typography.dart';
 import '../widgets/ddt_icon.dart';
@@ -17,7 +16,7 @@ class DdtSegmentedControlSegment<T> {
 
   final T value;
   final String label;
-  final FaIconData? icon;
+  final IconData? icon;
 }
 
 /// Modern desktop web segmented selector (recessed track + elevated active pill).
@@ -79,7 +78,7 @@ class DdtSegmentedControl<T> extends StatelessWidget {
           decoration: BoxDecoration(
             color: trackColor,
             borderRadius: resolvedRadius,
-            border: Border.all(color: borderColor),
+            border: Border.all(color: borderColor, width: DdtTheme.borderWidth),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -172,7 +171,7 @@ class _DdtSegmentedControlItemState<T>
           decoration: BoxDecoration(
             color: backgroundColor,
             borderRadius: BorderRadius.circular(DdtSegmentedControl._pillRadius),
-            border: Border.all(color: borderColor),
+            border: Border.all(color: borderColor, width: DdtTheme.borderWidth),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,

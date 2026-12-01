@@ -230,6 +230,7 @@ class QueueSettings {
     this.notifyComment = true,
     this.notifyDeleted = true,
     this.deadlineReminderHours,
+    this.fixedStatusPanels = false,
     this.defaultComponentIds = const [],
   });
 
@@ -248,6 +249,7 @@ class QueueSettings {
   final bool notifyComment;
   final bool notifyDeleted;
   final int? deadlineReminderHours;
+  final bool fixedStatusPanels;
   final List<int> defaultComponentIds;
 
   TaskStatus get defaultStatus {
@@ -304,6 +306,7 @@ class QueueSettings {
       notifyComment: json['notify_comment'] != false,
       notifyDeleted: json['notify_deleted'] != false,
       deadlineReminderHours: json['deadline_reminder_hours'] as int?,
+      fixedStatusPanels: json['fixed_status_panels'] == true,
       defaultComponentIds: [
         for (final item
             in json['default_component_ids'] as List<dynamic>? ?? const [])
@@ -323,6 +326,7 @@ class QueueSettings {
       'notify_comment': notifyComment,
       'notify_deleted': notifyDeleted,
       'deadline_reminder_hours': deadlineReminderHours,
+      'fixed_status_panels': fixedStatusPanels,
       'statuses': [
         for (final status in statuses) status.toQueueJson(),
       ],
@@ -357,6 +361,7 @@ class QueueSettings {
     bool? notifyDeleted,
     int? deadlineReminderHours,
     bool clearReminder = false,
+    bool? fixedStatusPanels,
     List<int>? defaultComponentIds,
   }) {
     return QueueSettings(
@@ -381,6 +386,7 @@ class QueueSettings {
       deadlineReminderHours: clearReminder
           ? null
           : (deadlineReminderHours ?? this.deadlineReminderHours),
+      fixedStatusPanels: fixedStatusPanels ?? this.fixedStatusPanels,
       defaultComponentIds: defaultComponentIds ?? this.defaultComponentIds,
     );
   }

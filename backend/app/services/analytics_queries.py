@@ -296,7 +296,10 @@ def build_daily_detail(
     days: dict[str, dict] = {}
 
     def bucket(day: str) -> dict:
-        return days.setdefault(day, {"day": day, "created": 0, "closed": 0, "reactions": []})
+        return days.setdefault(
+            day,
+            {"day": day, "created": 0, "closed": 0, "reactions": [], "resolutions": []},
+        )
 
     for ticket in tickets:
         created = ticket.get("created_at")
@@ -306,7 +309,10 @@ def build_daily_detail(
                 bucket(created[:10])["reactions"].append(ticket["reaction_hours"])
         closed = ticket.get("completed_at")
         if closed and not (exclude_weekends and _is_weekend_day(closed)):
-            bucket(closed[:10])["closed"] += 1
+            day_bucket = bucket(closed[:10])
+            day_bucket["closed"] += 1
+            if ticket.get("resolution_hours") is not None:
+                day_bucket["resolutions"].append(ticket["resolution_hours"])
 
     result = []
     for day in sorted(days):
@@ -314,12 +320,14 @@ def build_daily_detail(
             continue
         item = days[day]
         reaction = _avg(item["reactions"])
+        resolution = _avg(item["resolutions"])
         result.append(
             {
                 "day": day,
                 "created": item["created"],
                 "closed": item["closed"],
                 "avg_reaction_hours": round(reaction, 1) if reaction is not None else None,
+                "avg_resolution_hours": round(resolution, 1) if resolution is not None else None,
             }
         )
     return result
@@ -500,6 +508,8 @@ def build_kpi(
         "reaction_count": len(reactions),
         "errors": sum(1 for ticket in tickets if ticket.get("type") == "Ошибка"),
         "waiting_open": sum(1 for ticket in tickets if ticket["status_group"] == "waiting"),
+        "reopened": sum(1 for ticket in tickets if (ticket.get("reopen_count") or 0) > 0),
+        "satisfaction_known": sum(1 for ticket in tickets if ticket.get("satisfaction")),
         "top_waiting_oiv": top_waiting["name"] if top_waiting else None,
         "top_waiting_oiv_hours": top_waiting["avg_waiting_hours"] if top_waiting else None,
         "top_waiting_oiv_open": top_waiting["open_waiting"] if top_waiting else 0,
@@ -531,6 +541,10 @@ def _table_row(
         "error_side": ticket.get("error_side"),
         "sla_met": ticket.get("sla_met"),
         "is_overdue": is_overdue(ticket, now, exclude_weekends=exclude_weekends),
+        "source": ticket.get("source"),
+        "impact": ticket.get("impact"),
+        "completion_reason": ticket.get("completion_reason"),
+        "itsm_category": ticket.get("itsm_category"),
     }
 
 
@@ -548,12 +562,73 @@ def query_dashboard(
     filtered = filter_tickets(tickets, spec, date_column)
     if spec.exclude_weekends:
         filtered = [apply_exclude_weekends(ticket, now) for ticket in filtered]
+    itsm = dataset.get("profile") == "itsm"
     oiv_waiting = aggregate_oiv_waiting(
         filtered,
         now,
         exclude_weekends=spec.exclude_weekends,
     )
     ordered = sorted(filtered, key=lambda ticket: ticket.get("created_at") or "", reverse=True)
+    charts = {
+        "trend": {
+            group_by: build_trend(
+                filtered,
+                group_by,
+                exclude_weekends=spec.exclude_weekends,
+            )
+            for group_by in TREND_GROUPINGS
+        },
+        "type": count_by(filtered, "type"),
+        "block": count_by(filtered, "block", limit=TOP_CHART_LIMIT),
+        "oiv": count_by(filtered, "oiv", limit=TOP_CHART_LIMIT),
+        "module": count_by(filtered, "module", limit=TOP_CHART_LIMIT),
+        "problem_category": count_by(filtered, "problem_category", limit=TOP_CHART_LIMIT),
+        "status_group": count_by_status_group(filtered),
+        "error_side": [] if itsm else count_by(filtered, "error_side"),
+        "oiv_waiting": []
+        if itsm
+        else [
+            {"label": row["name"], "hours": row["avg_waiting_hours"]}
+            for row in oiv_waiting
+            if row["avg_waiting_hours"] is not None
+        ],
+        "daily_detail": build_daily_detail(
+            filtered,
+            exclude_weekends=spec.exclude_weekends,
+        ),
+        "status_by_category": build_status_by_category(filtered),
+        "solved": build_solved(filtered),
+    }
+    summary = {
+        "category": aggregate_groups(filtered, "problem_category"),
+        "block": aggregate_groups(filtered, "block"),
+        "error_side": aggregate_groups(filtered, "error_side", with_error_side=False),
+        "oiv_waiting": oiv_waiting,
+        "cross_matrix": build_cross_matrix(filtered, "problem_category", "block"),
+    }
+    if itsm:
+        charts["source"] = count_by(filtered, "source")
+        charts["impact"] = count_by(filtered, "impact")
+        charts["completion_reason"] = count_by(filtered, "completion_reason")
+        charts["agile_column"] = count_by(filtered, "agile_column")
+        charts["itsm_category"] = count_by(filtered, "itsm_category")
+        charts["executor"] = count_by(filtered, "member", limit=TOP_CHART_LIMIT)
+        summary = {
+            "category": aggregate_groups(
+                filtered, "problem_category", with_error_side=False
+            ),
+            "block": aggregate_groups(filtered, "block", with_error_side=False),
+            "error_side": [],
+            "oiv_waiting": [],
+            "member": aggregate_groups(filtered, "member", with_error_side=False),
+            "source": aggregate_groups(filtered, "source", with_error_side=False),
+            "completion_reason": aggregate_groups(
+                filtered, "completion_reason", with_error_side=False
+            ),
+            "cross_matrix": build_cross_matrix(
+                filtered, "problem_category", "itsm_category"
+            ),
+        }
 
     return {
         "total_count": len(tickets),
@@ -567,41 +642,8 @@ def query_dashboard(
             now,
             exclude_weekends=spec.exclude_weekends,
         ),
-        "charts": {
-            "trend": {
-                group_by: build_trend(
-                    filtered,
-                    group_by,
-                    exclude_weekends=spec.exclude_weekends,
-                )
-                for group_by in TREND_GROUPINGS
-            },
-            "type": count_by(filtered, "type"),
-            "block": count_by(filtered, "block", limit=TOP_CHART_LIMIT),
-            "oiv": count_by(filtered, "oiv", limit=TOP_CHART_LIMIT),
-            "module": count_by(filtered, "module", limit=TOP_CHART_LIMIT),
-            "problem_category": count_by(filtered, "problem_category", limit=TOP_CHART_LIMIT),
-            "status_group": count_by_status_group(filtered),
-            "error_side": count_by(filtered, "error_side"),
-            "oiv_waiting": [
-                {"label": row["name"], "hours": row["avg_waiting_hours"]}
-                for row in oiv_waiting
-                if row["avg_waiting_hours"] is not None
-            ],
-            "daily_detail": build_daily_detail(
-                filtered,
-                exclude_weekends=spec.exclude_weekends,
-            ),
-            "status_by_category": build_status_by_category(filtered),
-            "solved": build_solved(filtered),
-        },
-        "summary": {
-            "category": aggregate_groups(filtered, "problem_category"),
-            "block": aggregate_groups(filtered, "block"),
-            "error_side": aggregate_groups(filtered, "error_side", with_error_side=False),
-            "oiv_waiting": oiv_waiting,
-            "cross_matrix": build_cross_matrix(filtered, "problem_category", "block"),
-        },
+        "charts": charts,
+        "summary": summary,
         "records": {
             "items": [
                 _table_row(

@@ -29,6 +29,7 @@ class TaskPriorityBadge extends StatelessWidget {
         borderRadius: DdtTheme.badgeBorderRadius,
         border: Border.all(
           color: baseColor.withValues(alpha: isDark ? 0.38 : 0.24),
+          width: DdtTheme.borderWidth,
         ),
       ),
       child: Row(

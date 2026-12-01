@@ -177,6 +177,7 @@ class _DdtUserAvatarState extends State<DdtUserAvatar> {
                   color: DdtTheme.primaryColor.withValues(
                     alpha: isDark ? 0.36 : 0.24,
                   ),
+                  width: DdtTheme.borderWidth,
                 )
               : null,
         ),

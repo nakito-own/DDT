@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../models/app_notification.dart';
 import '../../services/browser_notification_service.dart';
+import '../../services/notification_sound_binding.dart';
 import '../../services/notification_ws_client.dart';
 
 part 'notifications_event.dart';
@@ -12,9 +13,11 @@ class NotificationsBloc extends Bloc<NotificationsEvent, NotificationsState> {
   NotificationsBloc({
     NotificationWsClient? client,
     BrowserNotificationService? browserNotifications,
+    NotificationSound? sound,
   }) : _client = client ?? NotificationWsClient(),
        _browserNotifications =
            browserNotifications ?? browserNotificationService,
+       _sound = sound ?? notificationSound,
        super(
          NotificationsState(
            browserPermission:
@@ -36,6 +39,7 @@ class NotificationsBloc extends Bloc<NotificationsEvent, NotificationsState> {
 
   final NotificationWsClient _client;
   final BrowserNotificationService _browserNotifications;
+  final NotificationSound _sound;
 
   // Callback для внешних Bloc-ов, которые хотят реагировать на уведомления.
   // Убирается на Этапе 6 после миграции MailBloc и CalendarBloc.
@@ -86,16 +90,23 @@ class NotificationsBloc extends Bloc<NotificationsEvent, NotificationsState> {
     if (data is! Map<String, dynamic>) return;
 
     final notification = AppNotification.fromJson(data);
-    final isSilentMailboxSync =
-        notification.category == AppNotificationCategory.mailUpdated;
-    final updated = isSilentMailboxSync
-        ? state.items
-        : [notification, ...state.items];
+    final keepInInbox =
+        !notification.silent &&
+        notification.category != AppNotificationCategory.mailUpdated &&
+        !notification.isCalendarEvent;
+    final updated = keepInInbox ? [notification, ...state.items] : state.items;
     final trimmed = updated.length > 50 ? updated.sublist(0, 50) : updated;
 
     emit(state.copyWith(items: trimmed, lastIncoming: () => notification));
 
-    if (!isSilentMailboxSync) {
+    final audible =
+        !notification.silent &&
+        notification.category != AppNotificationCategory.mailUpdated;
+    if (audible) {
+      _sound.play();
+    }
+
+    if (keepInInbox) {
       _browserNotifications.show(
         title: notification.title,
         body: notification.body,

@@ -68,7 +68,7 @@ class _AvatarCropDialogState extends State<_AvatarCropDialog> {
                 interactive: true,
                 fixCropRect: true,
                 baseColor: isDark
-                    ? const Color(0xFF12141A)
+                    ? const Color(0xFF141518)
                     : const Color(0xFFE8EEF4),
                 maskColor: Colors.black.withValues(alpha: 0.45),
                 onCropped: _onCropped,

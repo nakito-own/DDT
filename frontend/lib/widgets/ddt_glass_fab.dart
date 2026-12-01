@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:pointer_interceptor/pointer_interceptor.dart';
 
-import '../theme/ddt_icons.dart';
 import '../theme/ddt_theme.dart';
 import 'ddt_adaptive.dart';
 import 'ddt_icon.dart';
@@ -32,7 +31,7 @@ class DdtGlassFab extends StatefulWidget {
   }
 
   final VoidCallback onPressed;
-  final FaIconData icon;
+  final IconData icon;
   final String? label;
   final String? tooltip;
 
@@ -85,7 +84,7 @@ class _DdtGlassFabState extends State<DdtGlassFab> {
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     color: fill,
-                    border: Border.all(color: border),
+                    border: Border.all(color: border, width: DdtTheme.borderWidth),
                     boxShadow: [
                       BoxShadow(
                         color: Colors.black.withValues(

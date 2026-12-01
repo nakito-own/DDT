@@ -7,6 +7,7 @@ from time import monotonic
 from app.config import settings
 from app.services.analytics_processor import build_dataset
 from app.services.analytics_queries import AnalyticsFilterSpec, query_dashboard
+from app.services.itsm_export import build_itsm_dataset, sheet_is_itsm_export
 from app.services.dashboard_cache import (
     dashboard_slot,
     filter_cache_key,
@@ -32,7 +33,8 @@ class _CachedDataset:
 
 
 class AnalyticsService:
-    def __init__(self) -> None:
+    def __init__(self, source: str = "stp") -> None:
+        self.source = source
         self._lock = Lock()
         self._fetch_lock = Lock()
         self._cache: _CachedDataset | None = None
@@ -49,7 +51,7 @@ class AnalyticsService:
         dataset = self._load(refresh=refresh, allow_stale=allow_stale)
         fetched_at = dataset["fetched_at"]
         key = filter_cache_key(
-            "sheets",
+            self.source,
             spec,
             fetched_at=fetched_at,
             table_limit=table_limit,
@@ -119,6 +121,11 @@ class AnalyticsService:
             return payload
 
     def _fetch_and_parse(self) -> dict:
+        if self.source == "stp_itsm":
+            return self._fetch_itsm()
+        return self._fetch_stp()
+
+    def _fetch_stp(self) -> dict:
         spreadsheet_id = settings.google_sheets_spreadsheet_id.strip()
         sheet_name = settings.google_sheets_sheet_name.strip()
         if not spreadsheet_id or not sheet_name:
@@ -140,6 +147,37 @@ class AnalyticsService:
             **build_dataset(values),
         }
 
+    def _fetch_itsm(self) -> dict:
+        spreadsheet_id = settings.google_sheets_itsm_spreadsheet_id.strip()
+        if not spreadsheet_id:
+            raise AnalyticsNotConfiguredError(
+                "GOOGLE_SHEETS_ITSM_SPREADSHEET_ID is required"
+            )
+
+        try:
+            titles = google_sheets_client.list_sheet_titles(spreadsheet_id)
+            tables: list[list[list[object]]] = []
+            used: list[str] = []
+            for title in titles:
+                values = google_sheets_client.fetch_sheet_values(spreadsheet_id, title)
+                if not sheet_is_itsm_export(values):
+                    continue
+                tables.append(values)
+                used.append(title)
+        except GoogleSheetsConfigError as exc:
+            raise AnalyticsNotConfiguredError(str(exc)) from exc
+        if not tables:
+            raise AnalyticsNotConfiguredError(
+                "В таблице export ITSM нет листов с выгрузкой заявок"
+            )
+
+        return {
+            "spreadsheet_id": spreadsheet_id,
+            "sheet_name": ", ".join(used),
+            "fetched_at": datetime.now(timezone.utc),
+            **build_itsm_dataset(tables),
+        }
+
     def _read_cache(self, *, allow_stale: bool) -> dict | None:
         with self._lock:
             if self._cache is None:
@@ -158,3 +196,10 @@ class AnalyticsService:
 
 
 analytics_service = AnalyticsService()
+itsm_analytics_service = AnalyticsService(source="stp_itsm")
+
+
+def analytics_service_for(source: str) -> AnalyticsService:
+    if source == "stp_itsm":
+        return itsm_analytics_service
+    return analytics_service

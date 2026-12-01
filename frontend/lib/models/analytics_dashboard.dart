@@ -129,6 +129,8 @@ class AnalyticsKpi {
     required this.reactionCount,
     required this.errors,
     required this.waitingOpen,
+    this.reopened = 0,
+    this.satisfactionKnown = 0,
     this.medianResolutionHours,
     this.medianReactionHours,
     this.topWaitingOiv,
@@ -146,6 +148,8 @@ class AnalyticsKpi {
   final int reactionCount;
   final int errors;
   final int waitingOpen;
+  final int reopened;
+  final int satisfactionKnown;
   final double? medianResolutionHours;
   final double? medianReactionHours;
   final String? topWaitingOiv;
@@ -164,6 +168,8 @@ class AnalyticsKpi {
       reactionCount: _int(json['reaction_count']),
       errors: _int(json['errors']),
       waitingOpen: _int(json['waiting_open']),
+      reopened: _int(json['reopened']),
+      satisfactionKnown: _int(json['satisfaction_known']),
       medianResolutionHours: _double(json['median_resolution_hours']),
       medianReactionHours: _double(json['median_reaction_hours']),
       topWaitingOiv: json['top_waiting_oiv'] as String?,
@@ -330,6 +336,11 @@ class AnalyticsCharts {
     required this.dailyDetail,
     required this.statusByCategory,
     required this.solved,
+    this.source = const [],
+    this.impact = const [],
+    this.completionReason = const [],
+    this.agileColumn = const [],
+    this.itsmCategory = const [],
     this.priority = const [],
     this.executor = const [],
     this.author = const [],
@@ -348,6 +359,11 @@ class AnalyticsCharts {
   final List<AnalyticsDailyBucket> dailyDetail;
   final AnalyticsStatusByCategory statusByCategory;
   final AnalyticsSolvedBuckets solved;
+  final List<AnalyticsCountPoint> source;
+  final List<AnalyticsCountPoint> impact;
+  final List<AnalyticsCountPoint> completionReason;
+  final List<AnalyticsCountPoint> agileColumn;
+  final List<AnalyticsCountPoint> itsmCategory;
   final List<AnalyticsCountPoint> priority;
   final List<AnalyticsCountPoint> executor;
   final List<AnalyticsCountPoint> author;
@@ -382,6 +398,13 @@ class AnalyticsCharts {
         _map(json['status_by_category']),
       ),
       solved: AnalyticsSolvedBuckets.fromJson(_map(json['solved'])),
+      source: AnalyticsCountPoint.listFromJson(json['source']),
+      impact: AnalyticsCountPoint.listFromJson(json['impact']),
+      completionReason: AnalyticsCountPoint.listFromJson(
+        json['completion_reason'],
+      ),
+      agileColumn: AnalyticsCountPoint.listFromJson(json['agile_column']),
+      itsmCategory: AnalyticsCountPoint.listFromJson(json['itsm_category']),
       priority: AnalyticsCountPoint.listFromJson(json['priority']),
       executor: AnalyticsCountPoint.listFromJson(json['executor']),
       author: AnalyticsCountPoint.listFromJson(json['author']),
@@ -500,12 +523,18 @@ class AnalyticsSummary {
     required this.errorSide,
     required this.oivWaiting,
     required this.crossMatrix,
+    this.member = const [],
+    this.source = const [],
+    this.completionReason = const [],
   });
 
   final List<AnalyticsGroupRow> category;
   final List<AnalyticsGroupRow> block;
   final List<AnalyticsGroupRow> errorSide;
   final List<AnalyticsOivWaitingRow> oivWaiting;
+  final List<AnalyticsGroupRow> member;
+  final List<AnalyticsGroupRow> source;
+  final List<AnalyticsGroupRow> completionReason;
   final AnalyticsCrossMatrix crossMatrix;
 
   factory AnalyticsSummary.fromJson(Map<String, dynamic> json) {
@@ -517,6 +546,11 @@ class AnalyticsSummary {
         json['oiv_waiting'],
       ).map(AnalyticsOivWaitingRow.fromJson).toList(),
       crossMatrix: AnalyticsCrossMatrix.fromJson(_map(json['cross_matrix'])),
+      member: AnalyticsGroupRow.listFromJson(json['member']),
+      source: AnalyticsGroupRow.listFromJson(json['source']),
+      completionReason: AnalyticsGroupRow.listFromJson(
+        json['completion_reason'],
+      ),
     );
   }
 }
@@ -541,6 +575,10 @@ class AnalyticsTableRow {
     this.errorSide,
     this.slaMet,
     this.isOverdue = false,
+    this.source,
+    this.impact,
+    this.completionReason,
+    this.itsmCategory,
   });
 
   final String id;
@@ -561,6 +599,10 @@ class AnalyticsTableRow {
   final String? errorSide;
   final bool? slaMet;
   final bool isOverdue;
+  final String? source;
+  final String? impact;
+  final String? completionReason;
+  final String? itsmCategory;
 
   bool get isClosed => state == 'closed';
 
@@ -584,6 +626,10 @@ class AnalyticsTableRow {
       errorSide: json['error_side'] as String?,
       slaMet: json['sla_met'] as bool?,
       isOverdue: json['is_overdue'] as bool? ?? false,
+      source: json['source'] as String?,
+      impact: json['impact'] as String?,
+      completionReason: json['completion_reason'] as String?,
+      itsmCategory: json['itsm_category'] as String?,
     );
   }
 }
@@ -615,6 +661,7 @@ class AnalyticsRecordsPage {
 
 enum AnalyticsDashboardKind {
   stp,
+  stpItsm,
   tasksPersonal,
   tasksSpace,
   krrWorks;
@@ -623,8 +670,51 @@ enum AnalyticsDashboardKind {
       this == AnalyticsDashboardKind.tasksPersonal ||
       this == AnalyticsDashboardKind.tasksSpace;
 
+  bool get loadsFromGoogleSheets =>
+      this == AnalyticsDashboardKind.stp ||
+      this == AnalyticsDashboardKind.stpItsm;
+
+  String get storageKey => switch (this) {
+    AnalyticsDashboardKind.stp => 'stp',
+    AnalyticsDashboardKind.stpItsm => 'stp_itsm',
+    AnalyticsDashboardKind.krrWorks => 'krr',
+    AnalyticsDashboardKind.tasksPersonal => 'personal',
+    AnalyticsDashboardKind.tasksSpace => 'space',
+  };
+
+  String get title => switch (this) {
+    AnalyticsDashboardKind.stp => 'КРР МР — Аналитика СТП',
+    AnalyticsDashboardKind.stpItsm =>
+      'КРР МР — Аналитика СТП — export ITSM',
+    AnalyticsDashboardKind.krrWorks => 'Версии работ КРР МР',
+    AnalyticsDashboardKind.tasksPersonal => 'Личные задачи',
+    AnalyticsDashboardKind.tasksSpace => 'Задачи пространства',
+  };
+
+  String get analyticsSource => switch (this) {
+    AnalyticsDashboardKind.stpItsm => 'stp_itsm',
+    _ => 'stp',
+  };
+
+  static AnalyticsDashboardKind fromStorage(String? value) {
+    switch (value) {
+      case 'stp_itsm':
+        return AnalyticsDashboardKind.stpItsm;
+      case 'personal':
+        return AnalyticsDashboardKind.tasksPersonal;
+      case 'space':
+        return AnalyticsDashboardKind.tasksSpace;
+      case 'krr':
+        return AnalyticsDashboardKind.krrWorks;
+      default:
+        return AnalyticsDashboardKind.stp;
+    }
+  }
+
   static AnalyticsDashboardKind fromApi(String? value) {
     switch (value) {
+      case 'stp_itsm':
+        return AnalyticsDashboardKind.stpItsm;
       case 'tasks_personal':
         return AnalyticsDashboardKind.tasksPersonal;
       case 'tasks_space':

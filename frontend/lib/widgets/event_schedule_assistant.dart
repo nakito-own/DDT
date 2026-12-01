@@ -811,7 +811,7 @@ class _BusyBlock extends StatelessWidget {
               decoration: BoxDecoration(
                 color: glass,
                 borderRadius: radius,
-                border: Border.all(color: edge),
+                border: Border.all(color: edge, width: DdtTheme.borderWidth),
               ),
             ),
           ),

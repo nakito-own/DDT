@@ -737,7 +737,7 @@ class _NotesFilterFields extends StatelessWidget {
         SizedBox(height: DdtSectionSidebar.blockGap),
         Divider(
           height: 1,
-          thickness: 1,
+          thickness: DdtTheme.borderWidth,
           color: DdtTheme.sidePanelDivider(context),
         ),
         SizedBox(height: DdtSectionSidebar.afterDividerGap),
@@ -746,7 +746,7 @@ class _NotesFilterFields extends StatelessWidget {
           decoration: BoxDecoration(
             color: DdtTheme.inputFillColor(context),
             borderRadius: DdtTheme.inputControlBorderRadius,
-            border: Border.all(color: DdtTheme.borderSubtle(context)),
+            border: Border.all(color: DdtTheme.borderSubtle(context), width: DdtTheme.borderWidth),
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -805,6 +805,7 @@ class _RootDropTarget extends StatelessWidget {
             borderRadius: DdtTheme.inputControlBorderRadius,
             border: Border.all(
               color: hot ? accent : DdtTheme.borderSubtle(context),
+              width: DdtTheme.borderWidth,
             ),
           ),
           child: Text(
@@ -1389,8 +1390,9 @@ class _FolderHoverActions extends StatelessWidget {
         borderRadius: DdtTheme.inputControlBorderRadius,
         border: Border.all(
           color: isDark
-              ? Colors.white.withValues(alpha: 0.14)
+              ? Colors.white.withValues(alpha: 0.20)
               : DdtTheme.borderStrong(context),
+              width: DdtTheme.borderWidth,
         ),
       ),
       child: Row(
@@ -1423,7 +1425,7 @@ class _HoverIcon extends StatelessWidget {
   });
 
   final String tooltip;
-  final FaIconData icon;
+  final IconData icon;
   final VoidCallback onPressed;
   final Color color;
 
@@ -1484,7 +1486,7 @@ class _NoteIconButton extends StatelessWidget {
     required this.onPressed,
   });
 
-  final FaIconData icon;
+  final IconData icon;
   final String tooltip;
   final VoidCallback onPressed;
 

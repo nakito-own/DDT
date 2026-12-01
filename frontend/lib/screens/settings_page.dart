@@ -44,7 +44,6 @@ class _SettingsPageState extends State<SettingsPage> {
 
   static const _sectionGap = 12.0;
   static const _topSectionExtraInset = 20.0;
-  static const _maxContentWidth = 1200.0;
 
   @override
   Widget build(BuildContext context) {
@@ -61,8 +60,11 @@ class _SettingsPageState extends State<SettingsPage> {
           builder: (context, constraints) {
             final viewportWidth = constraints.maxWidth.isFinite
                 ? constraints.maxWidth
-                : _maxContentWidth;
-            final contentWidth = math.min(viewportWidth, _maxContentWidth);
+                : DdtTheme.settingsContentMaxWidth;
+            final contentWidth = math.min(
+              viewportWidth,
+              DdtTheme.settingsContentMaxWidth,
+            );
 
             return Align(
               alignment: Alignment.topCenter,
@@ -331,7 +333,7 @@ class _NotificationSubSwitches extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Divider(height: 1, thickness: 1, color: dividerColor),
+        Divider(height: 1, thickness: DdtTheme.borderWidth, color: dividerColor),
         SizedBox(height: 12.h),
         _SettingsSwitchTile(
           label: 'Допуск уведомлений почты',
@@ -417,7 +419,10 @@ class _SettingsSwitchTile extends StatelessWidget {
       decoration: BoxDecoration(
         color: DdtTheme.inputFillColor(context),
         borderRadius: DdtTheme.inputControlBorderRadius,
-        border: Border.all(color: DdtTheme.borderSubtle(context), width: 1),
+        border: Border.all(
+          color: DdtTheme.borderSubtle(context),
+          width: DdtTheme.borderWidth,
+        ),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
@@ -688,7 +693,7 @@ class _ProfileFactChips extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final accent = isDark ? DdtTheme.accentColor : DdtTheme.primaryColor;
-    final facts = <(FaIconData, String)>[
+    final facts = <(IconData, String)>[
       (DdtIcons.mail, profile.email),
       if (profile.jobTitle != null && profile.jobTitle!.trim().isNotEmpty)
         (DdtIcons.briefcase, profile.jobTitle!.trim()),
@@ -942,7 +947,7 @@ class _AvatarActionButton extends StatelessWidget {
     this.danger = false,
   });
 
-  final FaIconData icon;
+  final IconData icon;
   final String label;
   final VoidCallback? onPressed;
   final bool danger;
@@ -960,7 +965,7 @@ class _AvatarActionButton extends StatelessWidget {
         padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(8.r),
-          side: BorderSide(color: color.withValues(alpha: enabled ? 0.28 : 0.14)),
+          side: BorderSide(color: color.withValues(alpha: enabled ? 0.28 : 0.14), width: DdtTheme.borderWidth),
         ),
       ),
       icon: DdtIcon(icon, size: 13.sp, color: color.withValues(alpha: enabled ? 1 : 0.4)),
@@ -1006,7 +1011,7 @@ class _ProfileDetailsTable extends StatelessWidget {
 
     return DecoratedBox(
       decoration: BoxDecoration(
-        border: Border.all(color: borderColor),
+        border: Border.all(color: borderColor, width: DdtTheme.borderWidth),
         borderRadius: BorderRadius.circular(DdtTheme.inputControlRadius.r),
       ),
       child: ClipRRect(
@@ -1014,7 +1019,7 @@ class _ProfileDetailsTable extends StatelessWidget {
         child: Column(
           children: [
             for (var i = 0; i < rows.length; i++) ...[
-              if (i > 0) Divider(height: 1, thickness: 1, color: borderColor),
+              if (i > 0) Divider(height: 1, thickness: DdtTheme.borderWidth, color: borderColor),
               _ProfileTableRow(data: rows[i]),
             ],
           ],
@@ -1117,6 +1122,7 @@ class _ProfileLogoutIconButtonState extends State<_ProfileLogoutIconButton> {
                 color: DdtTheme.dangerColor.withValues(
                   alpha: enabled ? (_hovered ? 0.55 : 0.32) : 0.18,
                 ),
+                width: DdtTheme.borderWidth,
               ),
             ),
             child: Center(

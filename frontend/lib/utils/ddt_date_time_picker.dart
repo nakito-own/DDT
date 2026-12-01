@@ -295,7 +295,7 @@ class _DdtDateTimePickerDialogState extends State<_DdtDateTimePickerDialog> {
           decoration: BoxDecoration(
             color: surfaceColor,
             borderRadius: DdtTheme.radius,
-            border: Border.all(color: DdtTheme.glassBorderColor(brightness)),
+            border: Border.all(color: DdtTheme.glassBorderColor(brightness), width: DdtTheme.borderWidth),
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withValues(alpha: isDark ? 0.42 : 0.08),
@@ -604,7 +604,7 @@ class _StepButton extends StatelessWidget {
     required this.onTap,
   });
 
-  final FaIconData icon;
+  final IconData icon;
   final String label;
   final VoidCallback onTap;
 

@@ -103,7 +103,7 @@ class _AdditionTile extends StatelessWidget {
     this.alert = false,
   });
 
-  final FaIconData icon;
+  final IconData icon;
   final String label;
   final VoidCallback onTap;
   final bool alert;

@@ -9,6 +9,31 @@ typedef NotificationMessageHandler =
     void Function(Map<String, dynamic> message);
 typedef NotificationDisconnectHandler = void Function();
 
+/// WebSocket URL for the notification stream.
+///
+/// Production builds leave [apiUrl] empty so HTTP calls stay relative to the
+/// page. [WebSocketChannel] needs an absolute `ws`/`wss` URI, so an empty
+/// API address falls back to [pageUri] (the browser location on web).
+Uri notificationWebSocketUri({
+  required String apiUrl,
+  required Uri pageUri,
+  required String token,
+}) {
+  final configured = Uri.tryParse(apiUrl.trim());
+  final origin = configured != null && configured.hasAuthority
+      ? configured
+      : pageUri;
+  final secure = origin.scheme == 'https' || origin.scheme == 'wss';
+  return Uri(
+    scheme: secure ? 'wss' : 'ws',
+    userInfo: origin.userInfo.isEmpty ? null : origin.userInfo,
+    host: origin.host,
+    port: origin.hasPort ? origin.port : null,
+    path: '/api/ews/notifications/ws',
+    queryParameters: {'token': token},
+  );
+}
+
 class NotificationWsClient {
   NotificationWsClient({ApiClient? client}) : _client = client ?? apiClient;
 
@@ -29,7 +54,11 @@ class NotificationWsClient {
       return;
     }
 
-    final uri = _buildWsUri(token);
+    final uri = notificationWebSocketUri(
+      apiUrl: apiUrl,
+      pageUri: Uri.base,
+      token: token,
+    );
     _channel = WebSocketChannel.connect(uri);
     _subscription = _channel!.stream.listen(
       _handleRawMessage,
@@ -50,16 +79,6 @@ class NotificationWsClient {
     _subscription = null;
     await _channel?.sink.close();
     _channel = null;
-  }
-
-  Uri _buildWsUri(String token) {
-    final base = Uri.parse(apiUrl);
-    final wsScheme = base.scheme == 'https' ? 'wss' : 'ws';
-    return base.replace(
-      scheme: wsScheme,
-      path: '/api/ews/notifications/ws',
-      queryParameters: {'token': token},
-    );
   }
 
   void _handleRawMessage(dynamic raw) {

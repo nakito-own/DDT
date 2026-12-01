@@ -96,7 +96,7 @@ TextStyle _chartTooltipTextStyle(BuildContext context) =>
     DdtTheme.chartTooltipTextStyle(context);
 
 BorderSide _chartTooltipBorder(BuildContext context) =>
-    BorderSide(color: DdtTheme.borderStrong(context));
+    BorderSide(color: DdtTheme.borderStrong(context), width: DdtTheme.borderWidth);
 
 BoxDecoration _chartTooltipDecoration(BuildContext context) => BoxDecoration(
   color: _chartTooltipBg(context),
@@ -659,9 +659,12 @@ class AnalyticsPanel extends StatelessWidget {
   final bool skeleton;
 
   Widget _panel(BuildContext context, {required bool forMeasure}) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return DdtTheme.glass(
       context: context,
       padding: EdgeInsets.all(16.w),
+      blurSigma: 20,
+      backgroundOpacity: isDark ? 0.36 : 0.40,
       child: LayoutBuilder(
         builder: (context, constraints) {
           final expand = expandChild && constraints.maxHeight.isFinite;
@@ -878,9 +881,12 @@ class AnalyticsKpiCard extends StatelessWidget {
   final bool skeleton;
 
   Widget _card(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return DdtTheme.glass(
       context: context,
       padding: EdgeInsets.fromLTRB(14.w, 14.h, 14.w, 12.h),
+      blurSigma: 20,
+      backgroundOpacity: isDark ? 0.36 : 0.40,
       child: Row(
         children: [
           Container(
@@ -2115,9 +2121,14 @@ class AnalyticsStackedStatusChart extends StatelessWidget {
 }
 
 class AnalyticsDailyDetailChart extends StatelessWidget {
-  const AnalyticsDailyDetailChart({super.key, required this.buckets});
+  const AnalyticsDailyDetailChart({
+    super.key,
+    required this.buckets,
+    this.resolutionLine = false,
+  });
 
   final List<AnalyticsDailyBucket> buckets;
+  final bool resolutionLine;
 
   @override
   Widget build(BuildContext context) {
@@ -2129,8 +2140,13 @@ class AnalyticsDailyDetailChart extends StatelessWidget {
     );
     final maxReaction = buckets.fold<double>(
       1,
-      (max, bucket) => math.max(max, bucket.avgReactionHours ?? 0),
+      (max, bucket) => math.max(
+        max,
+        (resolutionLine ? bucket.avgResolutionHours : bucket.avgReactionHours) ??
+            0,
+      ),
     );
+    final lineLabel = resolutionLine ? 'Ср. решение (ч)' : 'Ср. реакция (ч)';
     final labelStyle = DdtTheme.style(
       fontSize: DdtTypography.microSize,
       color: DdtTheme.textMuted(context),
@@ -2169,7 +2185,7 @@ class AnalyticsDailyDetailChart extends StatelessWidget {
           items: [
             _LegendItem('Создано', _palette[0]),
             _LegendItem('Закрыто', _palette[1]),
-            _LegendItem('Ср. реакция (ч)', reactionColor),
+            _LegendItem(lineLabel, reactionColor),
           ],
         ),
         SizedBox(height: 8.h),
@@ -2198,10 +2214,15 @@ class AnalyticsDailyDetailChart extends StatelessWidget {
                             LineChartBarData(
                               spots: [
                                 for (var i = 0; i < buckets.length; i++)
-                                  if (buckets[i].avgReactionHours != null)
+                                  if ((resolutionLine
+                                          ? buckets[i].avgResolutionHours
+                                          : buckets[i].avgReactionHours) !=
+                                      null)
                                     FlSpot(
                                       i.toDouble(),
-                                      buckets[i].avgReactionHours!,
+                                      (resolutionLine
+                                          ? buckets[i].avgResolutionHours
+                                          : buckets[i].avgReactionHours)!,
                                     ),
                               ],
                               isCurved: true,
@@ -2274,7 +2295,7 @@ class AnalyticsDailyDetailChart extends StatelessWidget {
                       '${_shortDayLabel(bucket.day)}\n'
                       'Создано: ${bucket.created}\n'
                       'Закрыто: ${bucket.closed}\n'
-                      'Ср. реакция: ${formatAnalyticsReaction(bucket.avgReactionHours)}',
+                      '${resolutionLine ? 'Ср. решение: ${formatAnalyticsDuration(bucket.avgResolutionHours)}' : 'Ср. реакция: ${formatAnalyticsReaction(bucket.avgReactionHours)}'}',
                   chartLocal: spot.offset,
                 );
               },

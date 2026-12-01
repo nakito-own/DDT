@@ -113,11 +113,14 @@ class _SpaceAppBarActionsState extends State<_SpaceAppBarActions> {
         _AppBarIconAction(
           tooltip: 'Настройки',
           icon: DdtIcons.settings,
-          isActive: location.endsWith('/settings'),
+          isActive: _queueSettingsOpen(context),
           glassCircle: true,
-          onPressed: selectedSpaceKey == null
+          onPressed: selectedSpaceKey == null || _queueSettingsOpen(context)
               ? null
-              : () => context.push(RoutePaths.spaceSettingsFor(selectedSpaceKey)),
+              : () => _openQueueSettings(
+                  context,
+                  RoutePaths.spaceSettingsFor(selectedSpaceKey),
+                ),
         ),
         ],
         if (!compact) SizedBox(width: DdtTheme.shellSizeOf(context, 10)),
@@ -262,13 +265,28 @@ class _TasksAppBarActions extends StatelessWidget {
         _AppBarIconAction(
           tooltip: 'Настройки',
           icon: DdtIcons.settings,
-          isActive: location.endsWith('/settings'),
+          isActive: _queueSettingsOpen(context),
           glassCircle: true,
-          onPressed: () => context.push(RoutePaths.tasksSettings),
+          onPressed: _queueSettingsOpen(context)
+              ? null
+              : () => _openQueueSettings(context, RoutePaths.tasksSettings),
         ),
       ],
     );
   }
+}
+
+bool _queueSettingsOpen(BuildContext context) {
+  final route =
+      GoRouter.of(context).routerDelegate.currentConfiguration.lastOrNull?.route;
+  return route is GoRoute &&
+      (route.name == RoutePaths.nameTasksSettings ||
+          route.name == RoutePaths.nameSpaceSettings);
+}
+
+void _openQueueSettings(BuildContext context, String path) {
+  if (_queueSettingsOpen(context)) return;
+  context.push(path);
 }
 
 class _MailAppBarFolderStats extends StatelessWidget {
@@ -305,7 +323,7 @@ class _MailAppBarFolderStats extends StatelessWidget {
                     : DdtTheme.lightBorderSubtle.withValues(alpha: 0.90));
           final radius = BorderRadius.circular(999);
           Widget glassStat({
-            required FaIconData icon,
+            required IconData icon,
             required String label,
             required String value,
           }) {
@@ -322,7 +340,7 @@ class _MailAppBarFolderStats extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: fill,
                       borderRadius: radius,
-                      border: Border.all(color: edge),
+                      border: Border.all(color: edge, width: DdtTheme.borderWidth),
                     ),
                     child: _MailAppBarStatItem(
                       icon: icon,
@@ -364,7 +382,7 @@ class _MailAppBarFolderStats extends StatelessWidget {
                 ? Colors.white.withValues(alpha: 0.05)
                 : Colors.white.withValues(alpha: 0.65),
             borderRadius: DdtTheme.inputControlBorderRadius,
-            border: Border.all(color: borderColor, width: 1),
+            border: Border.all(color: borderColor, width: DdtTheme.borderWidth),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -378,7 +396,7 @@ class _MailAppBarFolderStats extends StatelessWidget {
               Padding(
                 padding: EdgeInsets.symmetric(horizontal: 10 * shell),
                 child: Container(
-                  width: 1,
+                  width: DdtTheme.borderWidth,
                   height: 12 * shell,
                   color: DdtTheme.borderStrong(context),
                 ),
@@ -410,7 +428,7 @@ class _MailAppBarStatItem extends StatelessWidget {
     this.dense = false,
   });
 
-  final FaIconData icon;
+  final IconData icon;
   final String label;
   final String value;
   final bool dense;
@@ -521,6 +539,7 @@ class _AnalyticsAppBarActionsState extends State<_AnalyticsAppBarActions> {
   String _selectionKey(AnalyticsState state) {
     return switch (state.dashboardKind) {
       AnalyticsDashboardKind.stp => 'stp',
+      AnalyticsDashboardKind.stpItsm => 'stp_itsm',
       AnalyticsDashboardKind.krrWorks => 'krr',
       AnalyticsDashboardKind.tasksPersonal => 'personal',
       AnalyticsDashboardKind.tasksSpace => 'space:${state.spaceId ?? 0}',
@@ -529,7 +548,8 @@ class _AnalyticsAppBarActionsState extends State<_AnalyticsAppBarActions> {
 
   String _selectionLabel(AnalyticsState state, List<Space> spaces) {
     return switch (state.dashboardKind) {
-      AnalyticsDashboardKind.stp => 'КРР МР — Аналитика СТП',
+      AnalyticsDashboardKind.stp => AnalyticsDashboardKind.stp.title,
+      AnalyticsDashboardKind.stpItsm => AnalyticsDashboardKind.stpItsm.title,
       AnalyticsDashboardKind.krrWorks => 'Версии работ КРР МР',
       AnalyticsDashboardKind.tasksPersonal => 'Личные задачи',
       AnalyticsDashboardKind.tasksSpace => () {
@@ -552,12 +572,7 @@ class _AnalyticsAppBarActionsState extends State<_AnalyticsAppBarActions> {
     required AnalyticsDashboardKind kind,
     int? spaceId,
   }) {
-    _storage.write(_dashboardKindStorageKey, switch (kind) {
-      AnalyticsDashboardKind.stp => 'stp',
-      AnalyticsDashboardKind.krrWorks => 'krr',
-      AnalyticsDashboardKind.tasksPersonal => 'personal',
-      AnalyticsDashboardKind.tasksSpace => 'space',
-    });
+    _storage.write(_dashboardKindStorageKey, kind.storageKey);
     if (kind == AnalyticsDashboardKind.tasksSpace) {
       _storage.write(_dashboardSpaceIdStorageKey, spaceId);
     } else {
@@ -588,6 +603,10 @@ class _AnalyticsAppBarActionsState extends State<_AnalyticsAppBarActions> {
                 key: 'stp',
                 label: 'КРР МР — Аналитика СТП',
               ),
+              DdtFilterOption(
+                key: 'stp_itsm',
+                label: AnalyticsDashboardKind.stpItsm.title,
+              ),
               const DdtFilterOption(
                 key: 'krr',
                 label: 'Версии работ КРР МР',
@@ -601,7 +620,7 @@ class _AnalyticsAppBarActionsState extends State<_AnalyticsAppBarActions> {
             ];
 
             return _AppBarFilterDropdown(
-              width: DdtAdaptive.isCompact(context) ? null : 280,
+              width: DdtAdaptive.isCompact(context) ? null : 420,
               label: label,
               active: true,
               options: options,
@@ -610,6 +629,13 @@ class _AnalyticsAppBarActionsState extends State<_AnalyticsAppBarActions> {
               onSelected: (key) {
                 if (key == 'stp') {
                   _selectDashboard(context, kind: AnalyticsDashboardKind.stp);
+                  return;
+                }
+                if (key == 'stp_itsm') {
+                  _selectDashboard(
+                    context,
+                    kind: AnalyticsDashboardKind.stpItsm,
+                  );
                   return;
                 }
                 if (key == 'krr') {
@@ -820,7 +846,7 @@ class _AppBarIconAction extends StatefulWidget {
   });
 
   final String tooltip;
-  final FaIconData icon;
+  final IconData icon;
   final VoidCallback? onPressed;
   final List<DdtContextMenuItem>? contextMenuItems;
   final bool isBusy;
@@ -915,7 +941,7 @@ class _AppBarIconActionState extends State<_AppBarIconAction> {
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     color: glassFill,
-                    border: Border.all(color: glassBorder),
+                    border: Border.all(color: glassBorder, width: DdtTheme.borderWidth),
                   ),
                   child: button,
                 ),
@@ -932,6 +958,7 @@ class _AppBarIconActionState extends State<_AppBarIconAction> {
                         alpha: isDark ? 0.35 : 0.22,
                       )
                     : Colors.transparent,
+                    width: DdtTheme.borderWidth,
               ),
             ),
             child: button,

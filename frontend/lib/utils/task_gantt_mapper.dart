@@ -150,7 +150,7 @@ class _TaskGanttBar extends StatelessWidget {
               decoration: BoxDecoration(
                 color: fill,
                 borderRadius: radius,
-                border: Border.all(color: borderColor),
+                border: Border.all(color: borderColor, width: DdtTheme.borderWidth),
               ),
               child: Padding(
                 padding: EdgeInsets.symmetric(horizontal: 8.w),

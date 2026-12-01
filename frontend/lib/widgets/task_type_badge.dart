@@ -24,6 +24,7 @@ class TaskTypeBadge extends StatelessWidget {
         border: Border.all(
           color: (isDark ? DdtTheme.accentColor : DdtTheme.primaryColor)
               .withValues(alpha: isDark ? 0.36 : 0.22),
+              width: DdtTheme.borderWidth,
         ),
       ),
       child: Text(

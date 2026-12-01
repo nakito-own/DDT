@@ -44,8 +44,9 @@ class DdtUserChip extends StatelessWidget {
         borderRadius: DdtTheme.badgeBorderRadius,
         border: Border.all(
           color: isDark
-              ? Colors.white.withValues(alpha: 0.11)
+              ? Colors.white.withValues(alpha: 0.17)
               : DdtTheme.lightBorderSubtle.withValues(alpha: 0.90),
+              width: DdtTheme.borderWidth,
         ),
       ),
       child: Row(

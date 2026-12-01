@@ -172,7 +172,9 @@ class _QueueSettingsPageState extends State<QueueSettingsPage> {
                   child: Align(
                     alignment: Alignment.topCenter,
                     child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 880),
+                      constraints: const BoxConstraints(
+                        maxWidth: DdtTheme.settingsContentMaxWidth,
+                      ),
                       child: _settings == null
                           ? const SizedBox.shrink()
                           : _editor(context, _settings!),
@@ -207,42 +209,69 @@ class _QueueSettingsPageState extends State<QueueSettingsPage> {
           style: DdtTheme.style(color: DdtTheme.textSecondary(context)),
         ),
         SizedBox(height: 18.h),
+        _KanbanPanelSwitch(
+          value: settings.fixedStatusPanels,
+          onChanged: (value) =>
+              _update(settings.copyWith(fixedStatusPanels: value)),
+        ),
+        SizedBox(height: 12.h),
         _Section(
           title: 'Статусы',
           child: Column(
             children: [
-              for (final status in settings.statuses)
-                _StatusRow(
-                  status: status,
-                  isDefault: status.value == settings.defaultStatusKey,
-                  onDefault: () => _update(
-                    settings.copyWith(defaultStatusKey: status.value),
-                  ),
-                  onChanged: (next) => _update(
-                    settings.copyWith(
-                      statuses: [
-                        for (final item in settings.statuses)
-                          item == status ? next : item,
-                      ],
-                    ),
-                  ),
-                  onDelete: status.value == 'todo' ||
-                          status.value == 'in_progress' ||
-                          status.value == 'done'
-                      ? null
-                      : () => _update(
-                          settings.copyWith(
-                            statuses: [
-                              for (final item in settings.statuses)
-                                if (item != status) item,
-                            ],
-                            defaultStatusKey:
-                                settings.defaultStatusKey == status.value
-                                ? TaskStatus.todo.value
-                                : settings.defaultStatusKey,
-                          ),
-                        ),
+              ReorderableListView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                buildDefaultDragHandles: false,
+                proxyDecorator: (child, index, animation) => Material(
+                  color: Colors.transparent,
+                  child: child,
                 ),
+                itemCount: settings.statuses.length,
+                onReorder: (oldIndex, newIndex) {
+                  final next = [...settings.statuses];
+                  if (newIndex > oldIndex) newIndex -= 1;
+                  final moved = next.removeAt(oldIndex);
+                  next.insert(newIndex, moved);
+                  _update(settings.copyWith(statuses: next));
+                },
+                itemBuilder: (context, index) {
+                  final status = settings.statuses[index];
+                  return _StatusRow(
+                    key: ValueKey(status.id ?? status.value),
+                    index: index,
+                    status: status,
+                    isDefault: status.value == settings.defaultStatusKey,
+                    onDefault: () => _update(
+                      settings.copyWith(defaultStatusKey: status.value),
+                    ),
+                    onChanged: (next) => _update(
+                      settings.copyWith(
+                        statuses: [
+                          for (final item in settings.statuses)
+                            item == status ? next : item,
+                        ],
+                      ),
+                    ),
+                    onDelete: status.value == 'todo' ||
+                            status.value == 'in_progress' ||
+                            status.value == 'done'
+                        ? null
+                        : () => _update(
+                            settings.copyWith(
+                              statuses: [
+                                for (final item in settings.statuses)
+                                  if (item != status) item,
+                              ],
+                              defaultStatusKey:
+                                  settings.defaultStatusKey == status.value
+                                  ? TaskStatus.todo.value
+                                  : settings.defaultStatusKey,
+                            ),
+                          ),
+                  );
+                },
+              ),
               _AddButton(
                 label: 'Добавить статус',
                 onPressed: () => _update(
@@ -517,7 +546,7 @@ class _FilledButton extends StatefulWidget {
 
   final String label;
   final VoidCallback? onPressed;
-  final FaIconData? icon;
+  final IconData? icon;
 
   @override
   State<_FilledButton> createState() => _FilledButtonState();
@@ -604,7 +633,7 @@ class _Section extends StatelessWidget {
       decoration: BoxDecoration(
         color: DdtTheme.surfaceSubtle(context),
         borderRadius: DdtTheme.radius,
-        border: Border.all(color: DdtTheme.borderSubtle(context)),
+        border: Border.all(color: DdtTheme.borderSubtle(context), width: DdtTheme.borderWidth),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -620,6 +649,62 @@ class _Section extends StatelessWidget {
           child,
         ],
       ),
+    );
+  }
+}
+
+class _KanbanPanelSwitch extends StatelessWidget {
+  const _KanbanPanelSwitch({required this.value, required this.onChanged});
+
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Канбан',
+          style: DdtTheme.style(
+            fontSize: DdtTypography.panelTitleSize,
+            fontWeight: FontWeight.w700,
+            color: DdtTheme.taskCardTextPrimary(context),
+          ),
+        ),
+        SizedBox(height: 12.h),
+        DdtTheme.glass(
+          context: context,
+          padding: EdgeInsets.all(16.w),
+          child: Container(
+            padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 11.h),
+            decoration: BoxDecoration(
+              color: DdtTheme.inputFillColor(context),
+              borderRadius: DdtTheme.inputControlBorderRadius,
+              border: Border.all(
+                color: DdtTheme.borderSubtle(context),
+                width: DdtTheme.borderWidth,
+              ),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Фиксировать размер панели статуса',
+                    style: DdtTheme.style(
+                      fontSize: DdtTypography.bodySize,
+                      fontWeight: FontWeight.w500,
+                      color: DdtTheme.taskCardTextPrimary(context),
+                    ),
+                  ),
+                ),
+                SizedBox(width: 12.w),
+                DdtSwitch(value: value, onChanged: onChanged),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -651,6 +736,8 @@ class _Toggle extends StatelessWidget {
 
 class _StatusRow extends StatelessWidget {
   const _StatusRow({
+    super.key,
+    required this.index,
     required this.status,
     required this.isDefault,
     required this.onDefault,
@@ -658,6 +745,7 @@ class _StatusRow extends StatelessWidget {
     required this.onDelete,
   });
 
+  final int index;
   final TaskStatus status;
   final bool isDefault;
   final VoidCallback onDefault;
@@ -676,6 +764,20 @@ class _StatusRow extends StatelessWidget {
       padding: EdgeInsets.only(bottom: 8.h),
       child: Row(
         children: [
+          ReorderableDragStartListener(
+            index: index,
+            child: MouseRegion(
+              cursor: SystemMouseCursors.grab,
+              child: Padding(
+                padding: EdgeInsets.only(right: 8.w),
+                child: DdtIcon(
+                  DdtIcons.dragHandle,
+                  size: 14.sp,
+                  color: DdtTheme.textMuted(context),
+                ),
+              ),
+            ),
+          ),
           DdtCheckbox(
             value: isDefault,
             padding: EdgeInsets.zero,

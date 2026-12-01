@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:bolt_ui_kit/bolt_kit.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'ddt_typography.dart';
@@ -20,6 +22,9 @@ class DdtTheme {
 
   /// Зазор между колонками канбана. Внешние поля доски им не задаются.
   static const double kanbanColumnGap = 8;
+
+  /// Ширина колонки настроек. Общая для профиля и настроек очереди.
+  static const double settingsContentMaxWidth = 1200;
   static const double scrollbarThickness = 6;
   static const double scrollbarCrossAxisMargin = 2;
   static const double scrollbarMainAxisMargin = 4;
@@ -55,29 +60,33 @@ class DdtTheme {
   static const Color lightWidget = Color(0xFFFFFFFF);
   static const Color lightSurfaceSubtle = Color(0xFFF6F8FC);
   static const Color lightInputFill = Color(0xB8FFFFFF);
-  static const Color lightBorderSubtle = Color(0xFFDCE3EE);
-  static const Color lightBorderStrong = Color(0xFFC4CFE0);
+  static const Color lightBorderSubtle = Color(0xFFD0D8E6);
+  static const Color lightBorderStrong = Color(0xFFB4C2D6);
 
   static const double lightShellGlassBackgroundOpacity = 0.72;
   static const double lightGlassBackgroundOpacity = 0.78;
   static const double lightGlassBackgroundOpacityActive = 0.92;
 
-  // Dark Mode Surfaces (near-black with a cool slate tint)
-  static const Color darkBackground = Color(0xFF080A10);
-  static const Color darkSurface = Color(0xFF10131A);
-  static const Color darkWidget = Color(0xFF171B24);
-  static const Color darkSurfaceSubtle = Color(0xFF0C0E14);
-  static const Color darkInputFill = Color(0xB812151E);
-  static const Color darkBorderSubtle = Color(0xFF262B38);
-  static const Color darkBorderStrong = Color(0xFF363D4E);
+  // Dark Mode Surfaces (near-black with a light cool slate tint)
+  static const Color darkBackground = Color(0xFF090B0E);
+  static const Color darkSurface = Color(0xFF121417);
+  static const Color darkWidget = Color(0xFF1A1B20);
+  static const Color darkSurfaceSubtle = Color(0xFF0D0F12);
+  static const Color darkInputFill = Color(0xB815161B);
+  static const Color darkBorderSubtle = Color(0xFF343741);
+  static const Color darkBorderStrong = Color(0xFF484D5A);
+
+  /// Hairline for cards, fields, and dividers. Slightly under one logical
+  /// pixel so strokes stay fine on high-density screens.
+  static const double borderWidth = 0.75;
 
   static const Color lightTextPrimary = Color(0xFF182232);
   static const Color lightTextSecondary = Color(0xFF475569);
   static const Color lightTextMuted = Color(0xFF64748B);
 
-  static const Color darkTextPrimary = Color(0xFFF1F5F9);
-  static const Color darkTextSecondary = Color(0xFFCBD5E1);
-  static const Color darkTextMuted = Color(0xFF94A3B8);
+  static const Color darkTextPrimary = Color(0xFFF2F4F5);
+  static const Color darkTextSecondary = Color(0xFFCED3D9);
+  static const Color darkTextMuted = Color(0xFF99A1AC);
 
   static bool _isDark(BuildContext context) =>
       Theme.of(context).brightness == Brightness.dark;
@@ -114,8 +123,8 @@ class DdtTheme {
   static BorderRadius get badgeBorderRadius =>
       BorderRadius.circular(badgeRadius.r);
 
-  static const Color darkPickerSurface = Color(0xFF141822);
-  static const Color darkPickerInputFill = Color(0xFF0E1118);
+  static const Color darkPickerSurface = Color(0xFF17181E);
+  static const Color darkPickerInputFill = Color(0xFF101215);
 
   static Color inputFillColor(BuildContext context) =>
       _isDark(context) ? darkInputFill : lightInputFill;
@@ -125,7 +134,7 @@ class DdtTheme {
 
   /// High-contrast tooltip surface for charts and desktop hover hints.
   static Color chartTooltipBackground(BuildContext context) =>
-      _isDark(context) ? const Color(0xFF1A1F2B) : const Color(0xFF1E293B);
+      _isDark(context) ? const Color(0xFF1D1F26) : const Color(0xFF1E293B);
 
   static Color chartTooltipForeground(BuildContext context) =>
       const Color(0xFFF8FAFC);
@@ -142,13 +151,14 @@ class DdtTheme {
     return TooltipThemeData(
       decoration: BoxDecoration(
         color: isDark
-            ? const Color(0xFF141822).withValues(alpha: 0.96)
+            ? const Color(0xFF17181E).withValues(alpha: 0.96)
             : const Color(0xFF0F172A).withValues(alpha: 0.94),
         borderRadius: BorderRadius.circular(6),
         border: Border.all(
           color: isDark
-              ? Colors.white.withValues(alpha: 0.10)
-              : Colors.white.withValues(alpha: 0.08),
+              ? Colors.white.withValues(alpha: 0.16)
+              : Colors.white.withValues(alpha: 0.14),
+              width: DdtTheme.borderWidth,
         ),
         boxShadow: [
           BoxShadow(
@@ -186,10 +196,10 @@ class DdtTheme {
       _isDark(context) ? darkBorderStrong : lightBorderStrong;
 
   static Color inputFillColorHover(BuildContext context) =>
-      _isDark(context) ? const Color(0xD6181C28) : const Color(0xD9FFFFFF);
+      _isDark(context) ? const Color(0xD61B1C23) : const Color(0xD9FFFFFF);
 
   static Color inputFillColorFocused(BuildContext context) =>
-      _isDark(context) ? const Color(0xEB1A1F2C) : const Color(0xF5FFFFFF);
+      _isDark(context) ? const Color(0xEB1D1F26) : const Color(0xF5FFFFFF);
 
   static List<BoxShadow> inputFocusShadow(BuildContext context) {
     final isDark = _isDark(context);
@@ -218,7 +228,7 @@ class DdtTheme {
   static OutlineInputBorder _outlineBorder({
     required BorderRadius borderRadius,
     required Color color,
-    double width = 1,
+    double width = borderWidth,
   }) {
     return OutlineInputBorder(
       borderRadius: borderRadius,
@@ -229,12 +239,12 @@ class DdtTheme {
   static OutlineInputBorder inputOutlineBorder(
     BuildContext context, {
     Color? color,
-    double width = 1,
+    double width = borderWidth,
     BorderRadius? borderRadius,
   }) {
     return _outlineBorder(
       borderRadius: borderRadius ?? inputControlBorderRadius,
-      color: color ?? inputBorderColor(context).withValues(alpha: 0.75),
+      color: color ?? inputBorderColor(context).withValues(alpha: 0.9),
       width: width,
     );
   }
@@ -295,8 +305,8 @@ class DdtTheme {
 
   static Color shellSurfaceBorderColor(BuildContext context) {
     return _isDark(context)
-        ? Colors.white.withValues(alpha: 0.11)
-        : Colors.white.withValues(alpha: 0.85);
+        ? Colors.white.withValues(alpha: 0.17)
+        : Colors.white.withValues(alpha: 0.92);
   }
 
   static BoxDecoration shellSurfaceDecoration(
@@ -313,8 +323,9 @@ class DdtTheme {
       border: showBorder
           ? Border.all(
               color: isDark
-                  ? Colors.white.withValues(alpha: 0.11)
+                  ? Colors.white.withValues(alpha: 0.17)
                   : lightBorderSubtle.withValues(alpha: 0.9),
+                  width: DdtTheme.borderWidth,
             )
           : null,
       boxShadow: addShadow
@@ -352,7 +363,7 @@ class DdtTheme {
         ? darkSurface.withValues(alpha: backgroundOpacity ?? 0.86)
         : lightSurface.withValues(alpha: backgroundOpacity ?? 0.74);
     final borderColor = isDark
-        ? Colors.white.withValues(alpha: 0.11)
+        ? Colors.white.withValues(alpha: 0.17)
         : lightBorderSubtle.withValues(alpha: 0.92);
 
     return Container(
@@ -384,7 +395,7 @@ class DdtTheme {
             decoration: BoxDecoration(
               color: fill,
               borderRadius: resolvedRadius,
-              border: showBorder ? Border.all(color: borderColor) : null,
+              border: showBorder ? Border.all(color: borderColor, width: DdtTheme.borderWidth) : null,
             ),
             child: child,
           ),
@@ -408,7 +419,7 @@ class DdtTheme {
         ? darkSurface.withValues(alpha: 0.84)
         : lightSurface.withValues(alpha: 0.72);
     final borderColor = isDark
-        ? Colors.white.withValues(alpha: 0.12)
+        ? Colors.white.withValues(alpha: 0.18)
         : lightBorderSubtle.withValues(alpha: 0.92);
 
     return Container(
@@ -434,7 +445,7 @@ class DdtTheme {
             decoration: BoxDecoration(
               borderRadius: borderRadiusGeometry,
               color: frostTint,
-              border: Border.all(color: borderColor),
+              border: Border.all(color: borderColor, width: DdtTheme.borderWidth),
             ),
             child: child,
           ),
@@ -467,7 +478,7 @@ class DdtTheme {
         ? darkPickerSurface.withValues(alpha: 0.92)
         : lightSurface.withValues(alpha: 0.84);
     final borderColor = isDark
-        ? Colors.white.withValues(alpha: 0.14)
+        ? Colors.white.withValues(alpha: 0.20)
         : lightBorderSubtle;
 
     return Container(
@@ -499,7 +510,7 @@ class DdtTheme {
             decoration: BoxDecoration(
               color: bgColor,
               borderRadius: resolvedRadius,
-              border: Border.all(color: borderColor),
+              border: Border.all(color: borderColor, width: DdtTheme.borderWidth),
             ),
             child: child,
           ),
@@ -514,7 +525,7 @@ class DdtTheme {
     EdgeInsetsGeometry? padding,
     VoidCallback? onTap,
     bool isDragging = false,
-    double blurIntensity = 14,
+    double blurIntensity = 18,
     double? cornerRadius,
   }) {
     final isDark = _isDark(context);
@@ -559,7 +570,7 @@ class DdtTheme {
               : lightSurfaceSubtle.withValues(alpha: 0.78));
     final borderColor = confirmed
         ? effectiveAccent.withValues(alpha: isDark ? 0.48 : 0.32)
-        : (isDark ? Colors.white.withValues(alpha: 0.10) : lightBorderSubtle);
+        : (isDark ? Colors.white.withValues(alpha: 0.16) : lightBorderSubtle);
 
     Widget content = ClipRRect(
       borderRadius: resolvedRadius,
@@ -570,7 +581,7 @@ class DdtTheme {
           decoration: BoxDecoration(
             color: fill,
             borderRadius: resolvedRadius,
-            border: Border.all(color: borderColor),
+            border: Border.all(color: borderColor, width: DdtTheme.borderWidth),
           ),
           child: child,
         ),
@@ -606,7 +617,7 @@ class DdtTheme {
     final isDark = _isDark(context);
     final resolvedRadius = BorderRadius.circular(borderRadius.r);
     final borderColor = isDark
-        ? Colors.white.withValues(alpha: 0.13)
+        ? Colors.white.withValues(alpha: 0.19)
         : lightBorderSubtle;
 
     return Container(
@@ -636,7 +647,7 @@ class DdtTheme {
             decoration: BoxDecoration(
               color: sidePanelSurfaceColor(context),
               borderRadius: resolvedRadius,
-              border: Border.all(color: borderColor),
+              border: Border.all(color: borderColor, width: DdtTheme.borderWidth),
             ),
             child: child,
           ),
@@ -720,7 +731,7 @@ class DdtTheme {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: darkTextPrimary,
-          side: const BorderSide(color: darkBorderStrong),
+          side: const BorderSide(color: darkBorderStrong, width: DdtTheme.borderWidth),
           shape: RoundedRectangleBorder(borderRadius: inputControlBorderRadius),
           padding: EdgeInsets.symmetric(horizontal: spacing.w, vertical: 10.h),
         ),
@@ -892,7 +903,7 @@ class DdtTheme {
         ),
         dividerTheme: const DividerThemeData(
           color: lightBorderSubtle,
-          thickness: 1,
+          thickness: borderWidth,
         ),
         elevatedButtonTheme: ElevatedButtonThemeData(
           style: ElevatedButton.styleFrom(
@@ -912,7 +923,7 @@ class DdtTheme {
             foregroundColor: lightTextPrimary,
             backgroundColor: lightSurface,
             textStyle: typography.labelLarge,
-            side: const BorderSide(color: lightBorderStrong, width: 1),
+            side: const BorderSide(color: lightBorderStrong, width: borderWidth),
             shape: buttonShape,
             padding: EdgeInsets.symmetric(
               horizontal: spacing.w,
@@ -997,12 +1008,12 @@ class DdtTheme {
           error: dangerColor,
           surface: darkSurface,
           surfaceDim: darkBackground,
-          surfaceBright: const Color(0xFF1E2430),
+          surfaceBright: const Color(0xFF21242B),
           surfaceContainerLowest: darkBackground,
           surfaceContainerLow: darkSurfaceSubtle,
           surfaceContainer: darkSurface,
           surfaceContainerHigh: darkWidget,
-          surfaceContainerHighest: const Color(0xFF1E2430),
+          surfaceContainerHighest: const Color(0xFF21242B),
           onSurface: darkTextPrimary,
           onSurfaceVariant: darkTextSecondary,
           outline: darkBorderStrong,
@@ -1026,7 +1037,7 @@ class DdtTheme {
         ),
         dividerTheme: const DividerThemeData(
           color: darkBorderSubtle,
-          thickness: 1,
+          thickness: borderWidth,
         ),
         elevatedButtonTheme: ElevatedButtonThemeData(
           style: ElevatedButton.styleFrom(
@@ -1046,7 +1057,7 @@ class DdtTheme {
             foregroundColor: darkTextPrimary,
             backgroundColor: darkWidget,
             textStyle: typography.labelLarge,
-            side: const BorderSide(color: darkBorderStrong, width: 1),
+            side: const BorderSide(color: darkBorderStrong, width: borderWidth),
             shape: buttonShape,
             padding: EdgeInsets.symmetric(
               horizontal: spacing.w,
@@ -1119,7 +1130,7 @@ class DdtTheme {
   }) {
     final radiusValue = borderRadius ?? inputControlBorderRadius;
 
-    OutlineInputBorder border(Color color, {double width = 1}) =>
+    OutlineInputBorder border(Color color, {double width = borderWidth}) =>
         OutlineInputBorder(
           borderRadius: radiusValue,
           borderSide: BorderSide(color: color, width: width),
@@ -1195,6 +1206,59 @@ class _DdtInteractiveCardSurface extends StatefulWidget {
 class _DdtInteractiveCardSurfaceState
     extends State<_DdtInteractiveCardSurface> {
   bool _hovered = false;
+  Timer? _hoverExit;
+  late ImageFilter _blur;
+
+  @override
+  void initState() {
+    super.initState();
+    _blur = _blurFor(widget.blurIntensity);
+  }
+
+  @override
+  void didUpdateWidget(_DdtInteractiveCardSurface oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.blurIntensity != widget.blurIntensity) {
+      _blur = _blurFor(widget.blurIntensity);
+    }
+  }
+
+  ImageFilter _blurFor(double sigma) =>
+      ImageFilter.blur(sigmaX: sigma, sigmaY: sigma);
+
+  @override
+  void dispose() {
+    _hoverExit?.cancel();
+    super.dispose();
+  }
+
+  void _setHovered(bool value) {
+    if (value) {
+      _hoverExit?.cancel();
+      _hoverExit = null;
+      if (_hovered) return;
+      setState(() => _hovered = true);
+      return;
+    }
+    // A backdrop repaint reports a leave and, a moment later, an enter while
+    // the pointer is still on the card. Waiting lets that pair cancel itself
+    // instead of flashing the unblurred backdrop.
+    if (!_hovered || _hoverExit != null) return;
+    _hoverExit = Timer(const Duration(milliseconds: 48), () {
+      _hoverExit = null;
+      if (!mounted) return;
+      setState(() => _hovered = false);
+    });
+  }
+
+  void _onExit(PointerExitEvent event) {
+    final box = context.findRenderObject() as RenderBox?;
+    if (box != null && box.attached && box.hasSize) {
+      final local = box.globalToLocal(event.position);
+      if (box.size.contains(local)) return;
+    }
+    _setHovered(false);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1202,17 +1266,22 @@ class _DdtInteractiveCardSurfaceState
     final interactive = widget.onTap != null;
     final activeHover = interactive && _hovered && !widget.isDragging;
 
+    // A light tint over the blurred backdrop, not a solid plate.
     final backgroundColor = isDark
-        ? (widget.isDragging
-              ? const Color(0xE6202636)
-              : activeHover
-              ? const Color(0xCC1C2230)
-              : DdtTheme.darkWidget.withValues(alpha: 0.88))
-        : (widget.isDragging
-              ? DdtTheme.lightSurface.withValues(alpha: 0.94)
-              : activeHover
-              ? DdtTheme.lightSurface.withValues(alpha: 0.88)
-              : DdtTheme.lightSurface.withValues(alpha: 0.76));
+        ? DdtTheme.darkWidget.withValues(
+            alpha: widget.isDragging
+                ? 0.62
+                : activeHover
+                ? 0.48
+                : 0.36,
+          )
+        : DdtTheme.lightSurface.withValues(
+            alpha: widget.isDragging
+                ? 0.64
+                : activeHover
+                ? 0.52
+                : 0.40,
+          );
 
     final borderColor = widget.isDragging
         ? DdtTheme.accentColor.withValues(alpha: isDark ? 0.65 : 0.55)
@@ -1221,7 +1290,7 @@ class _DdtInteractiveCardSurfaceState
               ? DdtTheme.accentColor.withValues(alpha: 0.45)
               : DdtTheme.primaryColor.withValues(alpha: 0.35))
         : (isDark
-              ? Colors.white.withValues(alpha: 0.11)
+              ? Colors.white.withValues(alpha: 0.17)
               : DdtTheme.lightBorderSubtle.withValues(alpha: 0.90));
 
     final shadows = widget.isDragging
@@ -1251,22 +1320,34 @@ class _DdtInteractiveCardSurfaceState
       ),
       child: ClipRRect(
         borderRadius: widget.borderRadius,
-        child: BackdropFilter(
-          filter: ImageFilter.blur(
-            sigmaX: widget.blurIntensity,
-            sigmaY: widget.blurIntensity,
-          ),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
-            curve: Curves.easeOutCubic,
-            padding: widget.padding,
-            decoration: BoxDecoration(
-              color: backgroundColor,
-              borderRadius: widget.borderRadius,
-              border: Border.all(color: borderColor),
+        child: Stack(
+          children: [
+            // In the light theme a backdrop filter flashes black while the
+            // pointer moves, because the resample briefly has nothing behind
+            // it. The page backdrop is already blurred, so the card keeps
+            // only its tint there.
+            if (isDark)
+              Positioned.fill(
+                child: BackdropFilter(
+                  filter: _blur,
+                  child: const SizedBox.expand(),
+                ),
+              ),
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              curve: Curves.easeOutCubic,
+              padding: widget.padding,
+              decoration: BoxDecoration(
+                color: backgroundColor,
+                borderRadius: widget.borderRadius,
+                border: Border.all(
+                  color: borderColor,
+                  width: DdtTheme.borderWidth,
+                ),
+              ),
+              child: widget.child,
             ),
-            child: widget.child,
-          ),
+          ],
         ),
       ),
     );
@@ -1274,8 +1355,9 @@ class _DdtInteractiveCardSurfaceState
     if (interactive) {
       card = MouseRegion(
         cursor: SystemMouseCursors.click,
-        onEnter: (_) => setState(() => _hovered = true),
-        onExit: (_) => setState(() => _hovered = false),
+        onEnter: (_) => _setHovered(true),
+        onHover: (_) => _setHovered(true),
+        onExit: _onExit,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: widget.onTap,

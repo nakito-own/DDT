@@ -469,7 +469,7 @@ class _TasksFiltersPanelState extends State<TasksFiltersPanel> {
               _ShowArchivedSwitch(enabled: state.showArchived),
             ],
             SizedBox(height: DdtSectionSidebar.blockGap),
-            Divider(height: 1, thickness: 1, color: dividerColor),
+            Divider(height: 1, thickness: DdtTheme.borderWidth, color: dividerColor),
             SizedBox(height: DdtSectionSidebar.afterDividerGap),
             DdtSectionSidebarField(
               gapAbove: false,
@@ -478,7 +478,7 @@ class _TasksFiltersPanelState extends State<TasksFiltersPanel> {
                 decoration: BoxDecoration(
                   color: DdtTheme.inputFillColor(context),
                   borderRadius: DdtTheme.inputControlBorderRadius,
-                  border: Border.all(color: DdtTheme.borderSubtle(context)),
+                  border: Border.all(color: DdtTheme.borderSubtle(context), width: DdtTheme.borderWidth),
                 ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -668,7 +668,7 @@ class _ShowArchivedSwitch extends StatelessWidget {
       decoration: BoxDecoration(
         color: DdtTheme.inputFillColor(context),
         borderRadius: DdtTheme.inputControlBorderRadius,
-        border: Border.all(color: DdtTheme.borderSubtle(context)),
+        border: Border.all(color: DdtTheme.borderSubtle(context), width: DdtTheme.borderWidth),
       ),
       child: Row(
         children: [

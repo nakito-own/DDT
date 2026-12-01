@@ -32,7 +32,6 @@ dependencies:
   go_router: ^14.8.1
   toastification: ^3.2.0
   fl_chart: ^1.2.0
-  font_awesome_flutter: ^11.0.0
   markdown: ^7.3.1
   markdown_live: ^0.1.0
   share_plus: ^12.0.2
@@ -88,6 +87,7 @@ flutter:
     - assets/images/иконка_зум.png
     - assets/images/иконка_телемост.png
     - assets/images/иконка_дит.png
+    - assets/sounds/
     - assets/fonts/golos_text/OFL.txt
 
   fonts:

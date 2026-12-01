@@ -182,7 +182,10 @@ class _DeviceTile extends StatelessWidget {
       decoration: BoxDecoration(
         color: DdtTheme.inputFillColor(context),
         borderRadius: DdtTheme.inputControlBorderRadius,
-        border: Border.all(color: DdtTheme.borderSubtle(context), width: 1),
+        border: Border.all(
+          color: DdtTheme.borderSubtle(context),
+          width: DdtTheme.borderWidth,
+        ),
       ),
       child: Stack(
         children: [
