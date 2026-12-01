@@ -50,5 +50,5 @@ class LoginBackgroundConfig {
   static const double appBackdropDarkOverlayOpacity = 0.82;
 
   /// Почти сплошная заливка цветом светлой темы поверх размытого фото.
-  static const double appBackdropLightOverlayOpacity = 0.94;
+  static const double appBackdropLightOverlayOpacity = 0.97;
 }

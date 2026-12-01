@@ -369,7 +369,7 @@ class _BoardsFiltersPanel extends StatelessWidget {
           SizedBox(height: DdtSectionSidebar.blockGap),
           Divider(
             height: 1,
-            thickness: 1,
+            thickness: DdtTheme.borderWidth,
             color: DdtTheme.sidePanelDivider(context),
           ),
           SizedBox(height: DdtSectionSidebar.afterDividerGap),
@@ -378,7 +378,7 @@ class _BoardsFiltersPanel extends StatelessWidget {
             decoration: BoxDecoration(
               color: DdtTheme.inputFillColor(context),
               borderRadius: DdtTheme.inputControlBorderRadius,
-              border: Border.all(color: DdtTheme.borderSubtle(context)),
+              border: Border.all(color: DdtTheme.borderSubtle(context), width: DdtTheme.borderWidth),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,

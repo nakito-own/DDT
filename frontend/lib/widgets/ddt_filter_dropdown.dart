@@ -202,7 +202,7 @@ class DdtFilterDropdownAnchor extends StatefulWidget {
   final String label;
   final bool active;
   final VoidCallback onTap;
-  final FaIconData? icon;
+  final IconData? icon;
   final int badge;
   final bool compact;
   final bool frosted;
@@ -287,7 +287,7 @@ class _DdtFilterDropdownAnchorState extends State<DdtFilterDropdownAnchor> {
                 borderRadius: widget.frosted
                     ? BorderRadius.circular(999)
                     : DdtTheme.inputControlBorderRadius,
-                border: Border.all(color: border),
+                border: Border.all(color: border, width: DdtTheme.borderWidth),
                 color: fill,
               ),
               child: Row(

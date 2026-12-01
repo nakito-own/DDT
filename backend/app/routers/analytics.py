@@ -11,7 +11,7 @@ from app.schemas.analytics import (
 from app.services.analytics_queries import AnalyticsFilterSpec
 from app.services.analytics_service import (
     AnalyticsNotConfiguredError,
-    analytics_service,
+    analytics_service_for,
 )
 from app.services.dashboard_cache import DashboardBusyError, DashboardTimeoutError
 from app.services.google_sheets_client import GoogleSheetsAccessError
@@ -57,7 +57,7 @@ async def query_dashboard(
     )
     try:
         payload = await asyncio.to_thread(
-            analytics_service.query,
+            analytics_service_for(body.source).query,
             spec,
             table_limit=body.table_limit,
             table_offset=body.table_offset,
@@ -78,11 +78,12 @@ async def query_dashboard(
 @router.get("/applications", response_model=AnalyticsApplicationsResponse)
 async def get_applications(
     refresh: bool = Query(default=False),
+    source: str = Query(default="stp", pattern="^(stp|stp_itsm)$"),
     _context: SessionContext = Depends(get_current_session),
 ):
     try:
         payload = await asyncio.to_thread(
-            analytics_service.get_applications,
+            analytics_service_for(source).get_applications,
             refresh=refresh,
         )
     except (

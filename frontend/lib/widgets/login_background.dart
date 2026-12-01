@@ -196,7 +196,7 @@ class _GradientFallback extends StatelessWidget {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: isDark
-              ? const [Color(0xFF05070C), Color(0xFF0C1018), Color(0xFF070910)]
+              ? const [Color(0xFF07080B), Color(0xFF0F1115), Color(0xFF090A0E)]
               : const [Color(0xFFE6ECF7), Color(0xFFEEF2F7), Color(0xFFE3EBF6)],
         ),
       ),

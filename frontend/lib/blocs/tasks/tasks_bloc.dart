@@ -126,6 +126,7 @@ class TasksBloc extends Bloc<TasksEvent, TasksState> {
           taskTypes: types,
           queueFields: queue.fields,
           queueComponents: queue.components,
+          fixedStatusPanels: queue.fixedStatusPanels,
           statusFilters: selectAll
               ? board.toSet()
               : state.statusFilters.where(board.contains).toSet(),

@@ -82,7 +82,7 @@ class MailPage extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const Expanded(flex: 8, child: _MailList()),
-              DdtTheme.horizontalGap(),
+              const SizedBox(width: 8),
               Expanded(
                 flex: 7,
                 child: Padding(
@@ -95,6 +95,42 @@ class MailPage extends StatelessWidget {
         },
       ),
     );
+  }
+}
+
+/// Keeps the message-list scrollbar next to the cards. The app-wide gutter
+/// is sized for page scrolls and leaves a wide empty strip here.
+class _MailListScrollBehavior extends DdtScrollBehavior {
+  const _MailListScrollBehavior();
+
+  /// The thumb is painted inset from the right edge of this padding by its
+  /// thickness and the theme margin. The rest is the gap beside the cards.
+  static const double _trackGap =
+      DdtTheme.scrollbarThickness + DdtTheme.scrollbarCrossAxisMargin + 2;
+
+  @override
+  Widget buildScrollbar(
+    BuildContext context,
+    Widget child,
+    ScrollableDetails details,
+  ) {
+    switch (getPlatform(context)) {
+      case TargetPlatform.linux:
+      case TargetPlatform.macOS:
+      case TargetPlatform.windows:
+        if (DdtTheme.isCompactLayout(context)) return child;
+        return Scrollbar(
+          controller: details.controller,
+          child: Padding(
+            padding: const EdgeInsets.only(right: _trackGap),
+            child: child,
+          ),
+        );
+      case TargetPlatform.android:
+      case TargetPlatform.fuchsia:
+      case TargetPlatform.iOS:
+        return child;
+    }
   }
 }
 
@@ -608,7 +644,7 @@ class _MailFolderBrowserState extends State<_MailFolderBrowser> {
             color: isSelected
                 ? DdtTheme.primaryColor.withValues(alpha: isDark ? 0.36 : 0.22)
                 : Colors.transparent,
-            width: 1,
+            width: DdtTheme.borderWidth,
           ),
           child: Padding(
             padding: rowPadding,
@@ -951,7 +987,7 @@ class _MailListState extends State<_MailList> {
                     SizedBox(height: DdtSectionSidebar.blockGap),
                     Divider(
                       height: 1,
-                      thickness: 1,
+                      thickness: DdtTheme.borderWidth,
                       color: DdtTheme.sidePanelDivider(context),
                     ),
                     SizedBox(height: DdtSectionSidebar.afterDividerGap),
@@ -1019,13 +1055,14 @@ class _MailListState extends State<_MailList> {
                       ? MailMobileDock.reserve
                       : 0.0;
                   final listView = ScrollConfiguration(
-                    behavior: const DdtScrollBehavior(),
+                    behavior: const _MailListScrollBehavior(),
                     child: ListView.separated(
                       controller: _scrollController,
                       padding: EdgeInsets.fromLTRB(
                         3.w,
                         0,
-                        3.w,
+                        // Room for the selected ring, which is painted outside the card.
+                        4,
                         DdtScrollEdgeFade.listBottomPadding(context) +
                             dockReserve,
                       ),
@@ -1404,7 +1441,8 @@ class _MailDetailHeader extends StatelessWidget {
                       padding: EdgeInsets.only(top: 4.h),
                       child: DdtIcon(
                         DdtIcons.reply,
-                        size: 16 / DdtIcon.visualScale,
+                        // Glyph was 16 at the old 0.88 scale, so it grows with it.
+                        size: 16 / 0.88,
                         color: DdtTheme.taskCardTextSecondary(context),
                       ),
                     ),
@@ -1679,7 +1717,7 @@ class _MailSelectionCheckbox extends StatelessWidget {
           color: isChecked
               ? AppColors.primary
               : DdtTheme.taskCardTextSecondary(context).withValues(alpha: 0.5),
-          width: 1.5,
+          width: 1.2,
         ),
         color: isChecked ? AppColors.primary : Colors.transparent,
       ),
@@ -1716,7 +1754,7 @@ class _BulkButton extends StatelessWidget {
   });
 
   final String label;
-  final FaIconData icon;
+  final IconData icon;
   final VoidCallback onTap;
   final bool enabled;
   final bool isLoading;
@@ -1797,7 +1835,7 @@ class _AttachmentChip extends StatelessWidget {
   final MailAttachment attachment;
   final VoidCallback onTap;
 
-  FaIconData _iconFor(String contentType) {
+  IconData _iconFor(String contentType) {
     final type = contentType.toLowerCase();
     if (type.startsWith('image/')) return DdtIcons.fileImage;
     if (type == 'application/pdf') return DdtIcons.filePdf;
@@ -1833,7 +1871,10 @@ class _AttachmentChip extends StatelessWidget {
       enableHoverFill: true,
       borderRadius: DdtTheme.inputControlBorderRadius,
       backgroundColor: DdtTheme.inputFillColor(context),
-      border: Border.all(color: DdtTheme.borderSubtle(context), width: 1),
+      border: Border.all(
+        color: DdtTheme.borderSubtle(context),
+        width: DdtTheme.borderWidth,
+      ),
       child: Padding(
         padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 6.h),
         child: Row(
@@ -2137,8 +2178,9 @@ class _MailHoverActions extends StatelessWidget {
             borderRadius: DdtTheme.inputControlBorderRadius,
             border: Border.all(
               color: isDark
-                  ? Colors.white.withValues(alpha: 0.14)
+                  ? Colors.white.withValues(alpha: 0.20)
                   : DdtTheme.borderStrong(context),
+                  width: DdtTheme.borderWidth,
             ),
             boxShadow: [
               BoxShadow(
@@ -2192,7 +2234,7 @@ class _MailHoverButton extends StatelessWidget {
   });
 
   final String tooltip;
-  final FaIconData icon;
+  final IconData icon;
   final Color color;
   final VoidCallback onPressed;
 
@@ -2371,35 +2413,39 @@ class MailListItem extends StatelessWidget {
     final activeAccent = isDark ? DdtTheme.accentColor : DdtTheme.primaryColor;
 
     if (isChecked) {
-      backgroundColor = isDark
-          ? const Color(0xCC242D42)
-          : const Color(0xE6EEF3FC);
+      backgroundColor = Color.lerp(
+        isDark ? DdtTheme.darkWidget : Colors.white,
+        activeAccent,
+        isDark ? 0.28 : 0.16,
+      )!.withValues(alpha: isDark ? 0.48 : 0.52);
       borderColor = activeAccent.withValues(alpha: 0.42);
-      borderWidth = 1;
+      borderWidth = DdtTheme.borderWidth;
       outwardBorderColor = activeAccent.withValues(alpha: 0.72);
       outwardBorderWidth = 1.5;
     } else if (selected) {
-      backgroundColor = isDark
-          ? const Color(0xD927324A)
-          : const Color(0xEBEDF2FC);
+      backgroundColor = Color.lerp(
+        isDark ? DdtTheme.darkWidget : Colors.white,
+        activeAccent,
+        isDark ? 0.34 : 0.20,
+      )!.withValues(alpha: isDark ? 0.52 : 0.56);
       borderColor = activeAccent.withValues(alpha: 0.48);
-      borderWidth = 1;
+      borderWidth = DdtTheme.borderWidth;
       outwardBorderColor = activeAccent;
       outwardBorderWidth = 1.5;
     } else if (isUnread) {
       backgroundColor = isDark
-          ? DdtTheme.darkWidget.withValues(alpha: 0.80)
-          : Colors.white.withValues(alpha: 0.86);
+          ? DdtTheme.darkWidget.withValues(alpha: 0.44)
+          : Colors.white.withValues(alpha: 0.48);
       borderColor = activeAccent.withValues(alpha: isDark ? 0.36 : 0.24);
-      borderWidth = 1;
+      borderWidth = DdtTheme.borderWidth;
       outwardBorderColor = null;
       outwardBorderWidth = 0;
     } else {
       backgroundColor = isDark
-          ? DdtTheme.darkWidget.withValues(alpha: 0.60)
-          : Colors.white.withValues(alpha: 0.68);
+          ? DdtTheme.darkWidget.withValues(alpha: 0.32)
+          : Colors.white.withValues(alpha: 0.36);
       borderColor = neutralBorder;
-      borderWidth = 1;
+      borderWidth = DdtTheme.borderWidth;
       outwardBorderColor = null;
       outwardBorderWidth = 0;
     }
@@ -2408,9 +2454,15 @@ class MailListItem extends StatelessWidget {
 
     final item = ClipRRect(
       borderRadius: borderRadius,
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-        child: DdtTappable(
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+              child: const SizedBox.expand(),
+            ),
+          ),
+          DdtTappable(
           onTap: onTap,
           enableHoverFill: true,
           borderRadius: borderRadius,
@@ -2563,8 +2615,9 @@ class MailListItem extends StatelessWidget {
             ),
           ),
         ),
-      ),
-    );
+          ],
+        ),
+      );
 
     return RepaintBoundary(
       child: _MailListOutwardBorder(

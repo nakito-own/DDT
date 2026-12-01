@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/ddt_theme.dart';
@@ -38,6 +41,7 @@ class DdtTappable extends StatefulWidget {
 
 class _DdtTappableState extends State<DdtTappable> {
   bool _hovered = false;
+  Timer? _hoverExit;
   ScrollPosition? _scrollPosition;
 
   @override
@@ -52,6 +56,7 @@ class _DdtTappableState extends State<DdtTappable> {
 
   @override
   void dispose() {
+    _hoverExit?.cancel();
     _scrollPosition?.isScrollingNotifier.removeListener(_onScrollActivity);
     super.dispose();
   }
@@ -63,8 +68,28 @@ class _DdtTappableState extends State<DdtTappable> {
 
   void _setHovered(bool value) {
     if (_scrollPosition?.isScrollingNotifier.value == true) return;
-    if (_hovered == value) return;
-    setState(() => _hovered = value);
+    if (value) {
+      _hoverExit?.cancel();
+      _hoverExit = null;
+      if (_hovered) return;
+      setState(() => _hovered = true);
+      return;
+    }
+    if (!_hovered || _hoverExit != null) return;
+    _hoverExit = Timer(const Duration(milliseconds: 48), () {
+      _hoverExit = null;
+      if (!mounted) return;
+      setState(() => _hovered = false);
+    });
+  }
+
+  void _onExit(PointerExitEvent event) {
+    final box = context.findRenderObject() as RenderBox?;
+    if (box != null && box.attached && box.hasSize) {
+      final local = box.globalToLocal(event.position);
+      if (box.size.contains(local)) return;
+    }
+    _setHovered(false);
   }
 
   Color? _resolveBackgroundColor(BuildContext context) {
@@ -120,7 +145,8 @@ class _DdtTappableState extends State<DdtTappable> {
             ? SystemMouseCursors.click
             : SystemMouseCursors.basic,
         onEnter: (_) => _setHovered(true),
-        onExit: (_) => _setHovered(false),
+        onHover: (_) => _setHovered(true),
+        onExit: _onExit,
         child: content,
       );
     }

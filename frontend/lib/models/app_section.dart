@@ -1,3 +1,5 @@
+import 'package:flutter/widgets.dart';
+
 import '../router/route_paths.dart';
 import '../theme/ddt_icons.dart';
 
@@ -16,7 +18,7 @@ enum AppSection {
   const AppSection({required this.label, required this.icon});
 
   final String label;
-  final FaIconData icon;
+  final IconData icon;
 
   /// URL-путь этой секции для GoRouter.
   String get routePath => switch (this) {

@@ -41,6 +41,7 @@ class Settings(BaseSettings):
 
     google_sheets_spreadsheet_id: str = "1BNbGKCTTia0DQiM01AP1FYQe0paywTen56AQgCpz-tw"
     google_sheets_sheet_name: str = "Заявки"
+    google_sheets_itsm_spreadsheet_id: str = "1EvEeeFA5MXp3Pph1lEc9-TUkU2E0ULGNQMP4jZSUD5E"
     google_sheets_credentials_path: str = ""
     google_sheets_credentials_json: str = ""
     google_sheets_cache_ttl_seconds: int = 60

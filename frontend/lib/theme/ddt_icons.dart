@@ -1,117 +1,117 @@
-import 'package:font_awesome_flutter/font_awesome_flutter.dart';
+import 'package:flutter/cupertino.dart';
 
-export 'package:font_awesome_flutter/font_awesome_flutter.dart' show FaIconData;
-
-/// Font Awesome Classic (solid) icons used across the DDT interface.
+/// Cupertino (SF Symbols) icons used across the DDT interface.
+///
+/// Outline glyphs only, so a row of icons shares one weight and one box.
 abstract final class DdtIcons {
   DdtIcons._();
 
   // App sections (navigation rail)
-  static const FaIconData tasks = FontAwesomeIcons.check;
-  static const FaIconData mail = FontAwesomeIcons.envelope;
-  static const FaIconData calendar = FontAwesomeIcons.calendarDays;
-  static const FaIconData contacts = FontAwesomeIcons.addressBook;
-  static const FaIconData analytics = FontAwesomeIcons.chartColumn;
-  static const FaIconData grid = FontAwesomeIcons.tableCells;
-  static const FaIconData additions = FontAwesomeIcons.tableCellsLarge;
-  static const FaIconData penToSquare = FontAwesomeIcons.penToSquare;
-  static const FaIconData boards = FontAwesomeIcons.chalkboard;
-  static const FaIconData moreVertical = FontAwesomeIcons.ellipsisVertical;
-  static const FaIconData settings = FontAwesomeIcons.gear;
+  static const IconData tasks = CupertinoIcons.checkmark;
+  static const IconData mail = CupertinoIcons.envelope;
+  static const IconData calendar = CupertinoIcons.calendar;
+  static const IconData contacts = CupertinoIcons.rectangle_stack_person_crop;
+  static const IconData analytics = CupertinoIcons.chart_bar;
+  static const IconData grid = CupertinoIcons.square_grid_2x2;
+  static const IconData additions = CupertinoIcons.square_grid_3x2;
+  static const IconData penToSquare = CupertinoIcons.square_pencil;
+  static const IconData boards = CupertinoIcons.rectangle_split_3x3;
+  static const IconData moreVertical = CupertinoIcons.ellipsis_vertical;
+  static const IconData settings = CupertinoIcons.gear;
 
   // Common actions
-  static const FaIconData add = FontAwesomeIcons.plus;
-  static const FaIconData remove = FontAwesomeIcons.minus;
-  static const FaIconData close = FontAwesomeIcons.xmark;
-  static const FaIconData closeCircle = FontAwesomeIcons.circleXmark;
-  static const FaIconData back = FontAwesomeIcons.chevronLeft;
-  static const FaIconData phone = FontAwesomeIcons.phone;
-  static const FaIconData briefcase = FontAwesomeIcons.briefcase;
-  static const FaIconData chevronLeft = FontAwesomeIcons.chevronLeft;
-  static const FaIconData chevronRight = FontAwesomeIcons.chevronRight;
-  static const FaIconData chevronUp = FontAwesomeIcons.chevronUp;
-  static const FaIconData chevronDown = FontAwesomeIcons.chevronDown;
-  static const FaIconData check = FontAwesomeIcons.check;
-  static const FaIconData checkCircle = FontAwesomeIcons.circleCheck;
-  static const FaIconData question = FontAwesomeIcons.question;
-  static const FaIconData edit = FontAwesomeIcons.penToSquare;
-  static const FaIconData search = FontAwesomeIcons.magnifyingGlass;
-  static const FaIconData refresh = FontAwesomeIcons.arrowRotateRight;
-  static const FaIconData trash = FontAwesomeIcons.trash;
-  static const FaIconData archive = FontAwesomeIcons.boxArchive;
-  static const FaIconData filter = FontAwesomeIcons.filter;
-  static const FaIconData sort = FontAwesomeIcons.arrowsUpDown;
-  static const FaIconData sliders = FontAwesomeIcons.sliders;
+  static const IconData add = CupertinoIcons.plus;
+  static const IconData remove = CupertinoIcons.minus;
+  static const IconData close = CupertinoIcons.xmark;
+  static const IconData closeCircle = CupertinoIcons.xmark_circle;
+  static const IconData back = CupertinoIcons.chevron_left;
+  static const IconData phone = CupertinoIcons.phone;
+  static const IconData briefcase = CupertinoIcons.briefcase;
+  static const IconData chevronLeft = CupertinoIcons.chevron_left;
+  static const IconData chevronRight = CupertinoIcons.chevron_right;
+  static const IconData chevronUp = CupertinoIcons.chevron_up;
+  static const IconData chevronDown = CupertinoIcons.chevron_down;
+  static const IconData check = CupertinoIcons.checkmark;
+  static const IconData checkCircle = CupertinoIcons.checkmark_circle;
+  static const IconData question = CupertinoIcons.question;
+  static const IconData edit = CupertinoIcons.square_pencil;
+  static const IconData search = CupertinoIcons.search;
+  static const IconData refresh = CupertinoIcons.arrow_clockwise;
+  static const IconData trash = CupertinoIcons.trash;
+  static const IconData archive = CupertinoIcons.archivebox;
+  static const IconData filter = CupertinoIcons.line_horizontal_3_decrease;
+  static const IconData sort = CupertinoIcons.arrow_up_arrow_down;
+  static const IconData sliders = CupertinoIcons.slider_horizontal_3;
 
   // People & notifications
-  static const FaIconData bell = FontAwesomeIcons.bell;
-  static const FaIconData user = FontAwesomeIcons.user;
-  static const FaIconData users = FontAwesomeIcons.userGroup;
-  static const FaIconData userCircle = FontAwesomeIcons.circleUser;
-  static const FaIconData signOut = FontAwesomeIcons.arrowRightFromBracket;
+  static const IconData bell = CupertinoIcons.bell;
+  static const IconData user = CupertinoIcons.person;
+  static const IconData users = CupertinoIcons.person_2;
+  static const IconData userCircle = CupertinoIcons.person_crop_circle;
+  static const IconData signOut = CupertinoIcons.square_arrow_right;
 
   // Time & place
-  static const FaIconData clock = FontAwesomeIcons.clock;
-  static const FaIconData location = FontAwesomeIcons.locationDot;
-  static const FaIconData calendarDay = FontAwesomeIcons.calendarDay;
-  static const FaIconData calendarPlus = FontAwesomeIcons.calendarPlus;
-  static const FaIconData repeat = FontAwesomeIcons.repeat;
+  static const IconData clock = CupertinoIcons.clock;
+  static const IconData location = CupertinoIcons.location;
+  static const IconData calendarDay = CupertinoIcons.calendar_today;
+  static const IconData calendarPlus = CupertinoIcons.calendar_badge_plus;
+  static const IconData repeat = CupertinoIcons.repeat;
 
   // Communication
-  static const FaIconData comment = FontAwesomeIcons.comment;
-  static const FaIconData inbox = FontAwesomeIcons.inbox;
-  static const FaIconData flag = FontAwesomeIcons.flag;
-  static const FaIconData pin = FontAwesomeIcons.thumbtack;
-  static const FaIconData envelopeOpen = FontAwesomeIcons.envelopeOpen;
-  static const FaIconData at = FontAwesomeIcons.at;
-  static const FaIconData subject = FontAwesomeIcons.font;
-  static const FaIconData paperclip = FontAwesomeIcons.paperclip;
-  static const FaIconData reply = FontAwesomeIcons.reply;
-  static const FaIconData link = FontAwesomeIcons.link;
-  static const FaIconData copy = FontAwesomeIcons.copy;
-  static const FaIconData listUl = FontAwesomeIcons.listUl;
-  static const FaIconData listOl = FontAwesomeIcons.listOl;
+  static const IconData comment = CupertinoIcons.chat_bubble;
+  static const IconData inbox = CupertinoIcons.tray;
+  static const IconData flag = CupertinoIcons.flag;
+  static const IconData pin = CupertinoIcons.pin;
+  static const IconData envelopeOpen = CupertinoIcons.envelope_open;
+  static const IconData at = CupertinoIcons.at;
+  static const IconData subject = CupertinoIcons.textformat;
+  static const IconData paperclip = CupertinoIcons.paperclip;
+  static const IconData reply = CupertinoIcons.reply;
+  static const IconData link = CupertinoIcons.link;
+  static const IconData copy = CupertinoIcons.doc_on_doc;
+  static const IconData listUl = CupertinoIcons.list_bullet;
+  static const IconData listOl = CupertinoIcons.list_number;
 
   // Navigation & layout
-  static const FaIconData dragHandle = FontAwesomeIcons.bars;
-  static const FaIconData arrowUp = FontAwesomeIcons.arrowUp;
-  static const FaIconData arrowDown = FontAwesomeIcons.arrowDown;
-  static const FaIconData arrowUpRight = FontAwesomeIcons.upRightFromSquare;
+  static const IconData dragHandle = CupertinoIcons.line_horizontal_3;
+  static const IconData arrowUp = CupertinoIcons.arrow_up;
+  static const IconData arrowDown = CupertinoIcons.arrow_down;
+  static const IconData arrowUpRight = CupertinoIcons.arrow_up_right_square;
 
   // Status & feedback
-  static const FaIconData warning = FontAwesomeIcons.triangleExclamation;
-  static const FaIconData info = FontAwesomeIcons.circleInfo;
-  static const FaIconData error = FontAwesomeIcons.circleExclamation;
-  static const FaIconData success = FontAwesomeIcons.circleCheck;
+  static const IconData warning = CupertinoIcons.exclamationmark_triangle;
+  static const IconData info = CupertinoIcons.info_circle;
+  static const IconData error = CupertinoIcons.exclamationmark_circle;
+  static const IconData success = CupertinoIcons.checkmark_circle;
 
   // Files & folders
-  static const FaIconData folder = FontAwesomeIcons.folder;
-  static const FaIconData folderOpen = FontAwesomeIcons.folderOpen;
-  static const FaIconData file = FontAwesomeIcons.file;
-  static const FaIconData fileLines = FontAwesomeIcons.fileLines;
-  static const FaIconData filePdf = FontAwesomeIcons.filePdf;
-  static const FaIconData fileImage = FontAwesomeIcons.image;
-  static const FaIconData camera = FontAwesomeIcons.camera;
-  static const FaIconData fileAudio = FontAwesomeIcons.fileAudio;
-  static const FaIconData fileVideo = FontAwesomeIcons.fileVideo;
-  static const FaIconData fileZip = FontAwesomeIcons.fileZipper;
-  static const FaIconData fileTable = FontAwesomeIcons.table;
-  static const FaIconData drafts = FontAwesomeIcons.filePen;
-  static const FaIconData laptop = FontAwesomeIcons.laptop;
-  static const FaIconData mobile = FontAwesomeIcons.mobileScreen;
-  static const FaIconData globe = FontAwesomeIcons.globe;
-  static const FaIconData book = FontAwesomeIcons.book;
+  static const IconData folder = CupertinoIcons.folder;
+  static const IconData folderOpen = CupertinoIcons.folder_open;
+  static const IconData file = CupertinoIcons.doc;
+  static const IconData fileLines = CupertinoIcons.doc_text;
+  static const IconData filePdf = CupertinoIcons.doc_richtext;
+  static const IconData fileImage = CupertinoIcons.photo;
+  static const IconData camera = CupertinoIcons.camera;
+  static const IconData fileAudio = CupertinoIcons.music_note;
+  static const IconData fileVideo = CupertinoIcons.film;
+  static const IconData fileZip = CupertinoIcons.square_stack;
+  static const IconData fileTable = CupertinoIcons.table;
+  static const IconData drafts = CupertinoIcons.pencil;
+  static const IconData laptop = CupertinoIcons.device_laptop;
+  static const IconData mobile = CupertinoIcons.device_phone_portrait;
+  static const IconData globe = CupertinoIcons.globe;
+  static const IconData book = CupertinoIcons.book;
 
   // Forms & selection
-  static const FaIconData visibility = FontAwesomeIcons.eye;
-  static const FaIconData visibilityOff = FontAwesomeIcons.eyeSlash;
-  static const FaIconData lock = FontAwesomeIcons.lock;
-  static const FaIconData selectAll = FontAwesomeIcons.borderAll;
-  static const FaIconData deselect = FontAwesomeIcons.squareMinus;
-  static const FaIconData radioOn = FontAwesomeIcons.circleDot;
-  static const FaIconData radioOff = FontAwesomeIcons.circle;
+  static const IconData visibility = CupertinoIcons.eye;
+  static const IconData visibilityOff = CupertinoIcons.eye_slash;
+  static const IconData lock = CupertinoIcons.lock;
+  static const IconData selectAll = CupertinoIcons.square_grid_2x2;
+  static const IconData deselect = CupertinoIcons.minus_square;
+  static const IconData radioOn = CupertinoIcons.smallcircle_fill_circle;
+  static const IconData radioOff = CupertinoIcons.circle;
 
   // Theme
-  static const FaIconData sun = FontAwesomeIcons.sun;
-  static const FaIconData moon = FontAwesomeIcons.moon;
+  static const IconData sun = CupertinoIcons.sun_max;
+  static const IconData moon = CupertinoIcons.moon;
 }

@@ -63,6 +63,7 @@ class QueueSettingsWrite(BaseModel):
     notify_comment: bool = True
     notify_deleted: bool = True
     deadline_reminder_hours: int | None = Field(default=None, ge=1, le=24 * 90)
+    fixed_status_panels: bool = False
     statuses: list[QueueStatusPayload] = Field(min_length=1)
     types: list[QueueTypePayload] = Field(min_length=1)
     fields: list[QueueFieldPayload] = Field(default_factory=list)
@@ -115,6 +116,7 @@ class QueueSettingsResponse(BaseModel):
     notify_comment: bool = True
     notify_deleted: bool = True
     deadline_reminder_hours: int | None = None
+    fixed_status_panels: bool = False
     statuses: list[QueueStatusResponse]
     types: list[QueueTypeResponse]
     fields: list[QueueFieldResponse]

@@ -325,7 +325,7 @@ class _MetaRow extends StatelessWidget {
     required this.iconSize,
   });
 
-  final FaIconData icon;
+  final IconData icon;
   final String label;
   final Color color;
   final double fontSize;

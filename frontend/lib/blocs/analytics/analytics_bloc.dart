@@ -234,6 +234,7 @@ class AnalyticsBloc extends Bloc<AnalyticsEvent, AnalyticsState> {
     return _api.query(
       filters: state.filters,
       tableLimit: state.tableLimit,
+      source: state.dashboardKind.analyticsSource,
       refresh: refresh,
       allowStale: allowStale,
     );

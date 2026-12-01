@@ -1,7 +1,7 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:nodeline/nodeline.dart';
 import 'package:nodeline/src/core/utils/svg_exporter.dart';
 import 'package:nodeline/src/core/utils/svg_open.dart';
@@ -152,14 +152,14 @@ class _BoardToolbarState extends State<BoardToolbar> {
     final styleButtons = <Widget>[
       Builder(
         builder: (anchor) => _BoardBarButton(
-          icon: FontAwesomeIcons.minus,
+          icon: CupertinoIcons.minus,
           tooltip: 'Стиль линии',
           onPressed: () => _openLineStyle(anchor, tool.lineStyle),
         ),
       ),
       Builder(
         builder: (anchor) => _BoardBarButton(
-          icon: FontAwesomeIcons.font,
+          icon: CupertinoIcons.textformat,
           tooltip: font.editingSelection
               ? 'Шрифт выделения'
               : 'Шрифт по умолчанию',
@@ -167,7 +167,7 @@ class _BoardToolbarState extends State<BoardToolbar> {
         ),
       ),
       _BoardBarButton(
-        icon: FontAwesomeIcons.bold,
+        icon: CupertinoIcons.bold,
         tooltip: 'Жирный',
         selected: rich?.bold ?? false,
         enabled: editor != null,
@@ -178,7 +178,7 @@ class _BoardToolbarState extends State<BoardToolbar> {
                 ),
       ),
       _BoardBarButton(
-        icon: FontAwesomeIcons.italic,
+        icon: CupertinoIcons.italic,
         tooltip: 'Курсив',
         selected: rich?.italic ?? false,
         enabled: editor != null,
@@ -190,7 +190,7 @@ class _BoardToolbarState extends State<BoardToolbar> {
       ),
       Builder(
         builder: (anchor) => _BoardBarButton(
-          icon: FontAwesomeIcons.fillDrip,
+          icon: CupertinoIcons.paintbrush,
           tooltip: 'Цвет',
           enabled: colorIds.isNotEmpty,
           onPressed: colorIds.isEmpty
@@ -200,7 +200,7 @@ class _BoardToolbarState extends State<BoardToolbar> {
       ),
       Builder(
         builder: (anchor) => _BoardBarButton(
-          icon: FontAwesomeIcons.arrowRight,
+          icon: CupertinoIcons.arrow_right,
           tooltip: 'Форма стрелки',
           onPressed: () => _openArrowForm(anchor, tool, canvas, arrowIds),
         ),
@@ -208,31 +208,31 @@ class _BoardToolbarState extends State<BoardToolbar> {
     ];
     final layoutButtons = <Widget>[
       _BoardBarButton(
-        icon: FontAwesomeIcons.wandMagicSparkles,
+        icon: CupertinoIcons.wand_stars,
         tooltip: 'Выровнять',
         onPressed: () =>
             context.read<CanvasBloc>().add(const AutoLayoutRequested()),
       ),
       _BoardBarButton(
-        icon: FontAwesomeIcons.bezierCurve,
+        icon: CupertinoIcons.scribble,
         tooltip: 'Вдоль контура',
         onPressed: () =>
             context.read<CanvasBloc>().add(const LayoutAlongGuideRequested()),
       ),
       _BoardBarButton(
-        icon: FontAwesomeIcons.rightLeft,
+        icon: CupertinoIcons.arrow_right_arrow_left,
         tooltip: 'Поменять местами',
         onPressed: () => context.read<CanvasBloc>().add(const SwapRequested()),
       ),
       Builder(
         builder: (anchor) => _BoardBarButton(
-          icon: FontAwesomeIcons.upRightAndDownLeftFromCenter,
+          icon: CupertinoIcons.arrow_up_left_arrow_down_right,
           tooltip: 'Подогнать по содержимому',
           onPressed: () => _openFit(anchor),
         ),
       ),
       _BoardBarButton(
-        icon: FontAwesomeIcons.borderAll,
+        icon: CupertinoIcons.square_grid_2x2,
         tooltip: canvas.showGrid ? 'Скрыть сетку' : 'Показать сетку',
         selected: canvas.showGrid,
         onPressed: () => context.read<CanvasBloc>().add(const GridToggled()),
@@ -240,13 +240,13 @@ class _BoardToolbarState extends State<BoardToolbar> {
     ];
     final editButtons = <Widget>[
       _BoardBarButton(
-        icon: FontAwesomeIcons.rotateLeft,
+        icon: CupertinoIcons.arrow_counterclockwise,
         tooltip: 'Отменить',
         enabled: canvas.undoStack.isNotEmpty,
         onPressed: canvas.undoStack.isEmpty ? null : widget.onUndo,
       ),
       _BoardBarButton(
-        icon: FontAwesomeIcons.rotateRight,
+        icon: CupertinoIcons.arrow_clockwise,
         tooltip: 'Повторить',
         enabled: canvas.redoStack.isNotEmpty,
         onPressed: canvas.redoStack.isEmpty ? null : widget.onRedo,
@@ -268,29 +268,29 @@ class _BoardToolbarState extends State<BoardToolbar> {
     ];
     final viewButtons = <Widget>[
       _BoardBarButton(
-        icon: FontAwesomeIcons.magnifyingGlassMinus,
+        icon: CupertinoIcons.zoom_out,
         tooltip: 'Уменьшить',
         onPressed: widget.onZoomOut,
       ),
       _BoardBarButton(
-        icon: FontAwesomeIcons.magnifyingGlassPlus,
+        icon: CupertinoIcons.zoom_in,
         tooltip: 'Увеличить',
         onPressed: widget.onZoomIn,
       ),
       _BoardBarButton(
-        icon: FontAwesomeIcons.arrowsToDot,
+        icon: CupertinoIcons.viewfinder,
         tooltip: 'Масштаб 100%',
         onPressed: widget.onResetZoom,
       ),
       _BoardBarButton(
-        icon: FontAwesomeIcons.crosshairs,
+        icon: CupertinoIcons.scope,
         tooltip: 'По центру',
         onPressed: widget.onCenter,
       ),
     ];
     final exchangeButtons = <Widget>[
       _BoardBarButton(
-        icon: FontAwesomeIcons.code,
+        icon: CupertinoIcons.chevron_left_slash_chevron_right,
         tooltip: 'Mermaid',
         onPressed: () => _openMermaid(context),
       ),
@@ -590,29 +590,29 @@ class _BoardTool {
   const _BoardTool(this.tool, this.icon, this.label, {this.turns = 0});
 
   final EditorTool tool;
-  final FaIconData icon;
+  final IconData icon;
   final String label;
   final double turns;
 }
 
 const _tools = <_BoardTool>[
-  _BoardTool(EditorTool.arrow, FontAwesomeIcons.arrowPointer, 'Выбор'),
-  _BoardTool(EditorTool.square, FontAwesomeIcons.square, 'Прямоугольник'),
-  _BoardTool(EditorTool.circle, FontAwesomeIcons.circle, 'Круг'),
-  _BoardTool(EditorTool.diamond, FontAwesomeIcons.diamond, 'Ромб'),
+  _BoardTool(EditorTool.arrow, CupertinoIcons.arrow_up_left, 'Выбор'),
+  _BoardTool(EditorTool.square, CupertinoIcons.square, 'Прямоугольник'),
+  _BoardTool(EditorTool.circle, CupertinoIcons.circle, 'Круг'),
+  _BoardTool(EditorTool.diamond, CupertinoIcons.suit_diamond, 'Ромб'),
   _BoardTool(
     EditorTool.parallelogram,
-    FontAwesomeIcons.square,
+    CupertinoIcons.square,
     'Параллелограмм',
     turns: 0.12,
   ),
-  _BoardTool(EditorTool.forkJoin, FontAwesomeIcons.gripLines, 'Развилка'),
-  _BoardTool(EditorTool.arrowTopRight, FontAwesomeIcons.arrowRight, 'Стрелка'),
-  _BoardTool(EditorTool.line, FontAwesomeIcons.slash, 'Линия'),
-  _BoardTool(EditorTool.pencil, FontAwesomeIcons.pencil, 'Карандаш'),
-  _BoardTool(EditorTool.text, FontAwesomeIcons.font, 'Текст'),
-  _BoardTool(EditorTool.figure, FontAwesomeIcons.shapes, 'Фигура'),
-  _BoardTool(EditorTool.comment, FontAwesomeIcons.comment, 'Комментарий'),
+  _BoardTool(EditorTool.forkJoin, CupertinoIcons.line_horizontal_3, 'Развилка'),
+  _BoardTool(EditorTool.arrowTopRight, CupertinoIcons.arrow_right, 'Стрелка'),
+  _BoardTool(EditorTool.line, CupertinoIcons.minus, 'Линия', turns: 0.18),
+  _BoardTool(EditorTool.pencil, CupertinoIcons.pencil, 'Карандаш'),
+  _BoardTool(EditorTool.text, CupertinoIcons.textformat, 'Текст'),
+  _BoardTool(EditorTool.figure, CupertinoIcons.square_on_square, 'Фигура'),
+  _BoardTool(EditorTool.comment, CupertinoIcons.chat_bubble, 'Комментарий'),
 ];
 
 class _BoardBarButton extends StatelessWidget {
@@ -625,7 +625,7 @@ class _BoardBarButton extends StatelessWidget {
     this.turns = 0,
   });
 
-  final FaIconData icon;
+  final IconData icon;
   final String tooltip;
   final VoidCallback? onPressed;
   final bool selected;
@@ -1090,7 +1090,7 @@ class _ColorPanelState extends State<_ColorPanel> {
               color: selected
                   ? DdtTheme.primaryColor
                   : DdtTheme.borderSubtle(context),
-              width: selected ? 2 : 1,
+              width: selected ? 1.5 : DdtTheme.borderWidth,
             ),
           ),
           child: color == null

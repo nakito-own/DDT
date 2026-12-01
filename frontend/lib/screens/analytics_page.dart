@@ -76,7 +76,7 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
     super.initState();
     final bloc = context.read<AnalyticsBloc>();
     final storedKind = _storage.read<String>(_dashboardKindStorageKey);
-    final kind = _dashboardKindFromStorage(storedKind);
+    final kind = AnalyticsDashboardKind.fromStorage(storedKind);
     _section = _resolveSection(
       AnalyticsSection.fromName(_storage.read<String>(_sectionStorageKey)),
       kind,
@@ -95,19 +95,6 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
       );
     } else if (bloc.state.dashboard == null && !bloc.state.isLoading) {
       bloc.add(const AnalyticsLoadRequested());
-    }
-  }
-
-  AnalyticsDashboardKind _dashboardKindFromStorage(String? value) {
-    switch (value) {
-      case 'personal':
-        return AnalyticsDashboardKind.tasksPersonal;
-      case 'space':
-        return AnalyticsDashboardKind.tasksSpace;
-      case 'krr':
-        return AnalyticsDashboardKind.krrWorks;
-      default:
-        return AnalyticsDashboardKind.stp;
     }
   }
 
@@ -142,7 +129,7 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
         final loaded = state.dashboardKind == AnalyticsDashboardKind.krrWorks
             ? state.krrDashboard != null
             : state.dashboard != null;
-        if (state.dashboardKind == AnalyticsDashboardKind.stp &&
+        if (state.dashboardKind.loadsFromGoogleSheets &&
             state.isRefreshing) {
           return DashboardLoadVeil(
             title: 'Загрузка данных',
@@ -385,6 +372,9 @@ class _AnalyticsDashboardViewState extends State<_AnalyticsDashboardView> {
                   : _StpKpiGrid(
                       kpi: skeleton ? null : dashboard.kpi,
                       skeleton: skeleton,
+                      itsm:
+                          widget.dashboardKind ==
+                          AnalyticsDashboardKind.stpItsm,
                     ),
             ),
             SliverPadding(
@@ -412,6 +402,9 @@ class _AnalyticsDashboardViewState extends State<_AnalyticsDashboardView> {
                         chartHeight: chartHeight,
                         tallChartHeight: tallChartHeight,
                         skeleton: skeleton,
+                        itsm:
+                            widget.dashboardKind ==
+                            AnalyticsDashboardKind.stpItsm,
                         charts: skeleton ? null : dashboard.charts,
                         trendIsLine: _trendIsLine,
                         trendGroupBy: _trendGroupBy,
@@ -425,7 +418,12 @@ class _AnalyticsDashboardViewState extends State<_AnalyticsDashboardView> {
           ],
           AnalyticsSection.summary => [
             if (!skeleton)
-              SliverToBoxAdapter(child: _SummarySection(dashboard: dashboard)),
+              SliverToBoxAdapter(
+                child: _SummarySection(
+                  dashboard: dashboard,
+                  itsm: widget.dashboardKind == AnalyticsDashboardKind.stpItsm,
+                ),
+              ),
           ],
           AnalyticsSection.table => [
             if (!skeleton)
@@ -434,6 +432,7 @@ class _AnalyticsDashboardViewState extends State<_AnalyticsDashboardView> {
                 records: dashboard.records,
                 onMore: widget.onTableMore,
                 title: isTaskDashboard ? 'Таблица задач' : 'Таблица заявок',
+                itsm: widget.dashboardKind == AnalyticsDashboardKind.stpItsm,
               ),
             ),
           ],
@@ -524,7 +523,10 @@ class _AnalyticsDashboardViewState extends State<_AnalyticsDashboardView> {
                 child: SizedBox(height: 280.h, child: filtersPanel),
               ),
               SizedBox(height: 12.h),
-              Container(height: 1, color: DdtTheme.sidePanelDivider(context)),
+              Container(
+                height: DdtTheme.borderWidth,
+                color: DdtTheme.sidePanelDivider(context),
+              ),
               SizedBox(height: 12.h),
               Expanded(child: dashboardWithFades),
             ],
@@ -635,7 +637,7 @@ class _DashboardHeader extends StatelessWidget {
         Text(
           dashboardKind.isTaskDashboard
               ? (loaded?.sheetName ?? 'Задачи')
-              : 'КРР МР — Аналитика СТП',
+              : dashboardKind.title,
           style: DdtTheme.style(
             fontSize: DdtTypography.panelTitleSize,
             fontWeight: FontWeight.w800,
@@ -707,10 +709,11 @@ class _DashboardHeader extends StatelessWidget {
 }
 
 class _StpKpiGrid extends StatelessWidget {
-  const _StpKpiGrid({required this.kpi, this.skeleton = false});
+  const _StpKpiGrid({required this.kpi, this.skeleton = false, this.itsm = false});
 
   final AnalyticsKpi? kpi;
   final bool skeleton;
+  final bool itsm;
 
   String _shareOfTotal(AnalyticsKpi kpi, int value) =>
       '${kpi.total == 0 ? 0 : (value / kpi.total * 100).round()}% от всех';
@@ -722,11 +725,14 @@ class _StpKpiGrid extends StatelessWidget {
         ('Всего заявок', AppColors.primary),
         ('SLA (в срок)', analyticsPositiveColor),
         ('Время решения', Color(0xFF7D6BC4)),
-        ('Подтверждено', Color(0xFFD4943A)),
+        if (itsm) ('Сбои', Color(0xFF6B7C93)) else ('Подтверждено', Color(0xFFD4943A)),
         ('Просрочено', Color(0xFFD65C5C)),
-        ('Скорость реакции', Color(0xFF4A90C2)),
-        ('Ошибки', Color(0xFF6B7C93)),
-        ('Ожидание от ОИВ', Color(0xFFD4943A)),
+        if (itsm)
+          ('Ждут клиента', Color(0xFFD4943A))
+        else
+          ('Скорость реакции', Color(0xFF4A90C2)),
+        if (itsm) ('Повторно открыты', Color(0xFF4A90C2)) else ('Ошибки', Color(0xFF6B7C93)),
+        if (itsm) ('Довольны', Color(0xFFD4943A)) else ('Ожидание от ОИВ', Color(0xFFD4943A)),
       ], values: const [
         ('0', '0 откр. / 0 закр.'),
         ('—', '0 из 0'),
@@ -740,6 +746,67 @@ class _StpKpiGrid extends StatelessWidget {
     }
     final data = kpi!;
     final topWaiting = data.topWaitingOiv;
+    if (itsm) {
+      final items = [
+        (
+          'Всего заявок',
+          '${data.total}',
+          AppColors.primary,
+          '${data.open} откр. / ${data.closed} закр.',
+        ),
+        (
+          'SLA (в срок)',
+          data.slaKnown == 0
+              ? '—'
+              : '${(data.slaOk / data.slaKnown * 100).round()}%',
+          analyticsPositiveColor,
+          '${data.slaOk} из ${data.slaKnown} с целевым сроком',
+        ),
+        (
+          'Время решения',
+          formatAnalyticsDuration(data.medianResolutionHours),
+          const Color(0xFF7D6BC4),
+          'медиана от создания до закрытия',
+        ),
+        (
+          'Сбои',
+          '${data.errors}',
+          const Color(0xFF6B7C93),
+          '${_shareOfTotal(data, data.errors)} · услуга «ошибка/сбой»',
+        ),
+        (
+          'Просрочено',
+          '${data.overdueOpen}',
+          const Color(0xFFD65C5C),
+          'открытые позже Resolution Target',
+        ),
+        (
+          'Ждут клиента',
+          '${data.waitingOpen}',
+          const Color(0xFFD4943A),
+          'статус waiting for customer',
+        ),
+        (
+          'Повторно открыты',
+          '${data.reopened}',
+          const Color(0xFF4A90C2),
+          _shareOfTotal(data, data.reopened),
+        ),
+        (
+          'Довольны',
+          '${data.confirmed}',
+          const Color(0xFFD4943A),
+          data.satisfactionKnown == 0
+              ? 'оценок в выгрузке нет'
+              : 'из ${data.satisfactionKnown} оценок satisfaction',
+        ),
+      ];
+      return _kpiWrap(context, [
+        for (final item in items) (item.$1, item.$3),
+      ], values: [
+        for (final item in items) (item.$2, item.$4),
+      ]);
+    }
     final items = [
       (
         'Всего заявок',
@@ -865,6 +932,7 @@ class _AnalyticsChartGrid extends StatelessWidget {
     required this.tallChartHeight,
     required this.charts,
     this.skeleton = false,
+    this.itsm = false,
     required this.trendIsLine,
     required this.trendGroupBy,
     required this.onTrendTypeChanged,
@@ -876,6 +944,7 @@ class _AnalyticsChartGrid extends StatelessWidget {
   final double tallChartHeight;
   final AnalyticsCharts? charts;
   final bool skeleton;
+  final bool itsm;
   final bool trendIsLine;
   final AnalyticsTrendGroupBy trendGroupBy;
   final ValueChanged<bool> onTrendTypeChanged;
@@ -909,9 +978,149 @@ class _AnalyticsChartGrid extends StatelessWidget {
     );
 
     final typeCard = AnalyticsPanel(
-      title: 'Тип обращений',
+      title: itsm ? 'Тип услуги' : 'Тип обращений',
       child: plot((charts) => AnalyticsDonutChart(points: charts.type)),
     );
+
+    if (itsm) {
+      Widget card(String title, Widget child, {String? subtitle}) =>
+          AnalyticsPanel(title: title, subtitle: subtitle, child: child);
+      final gapBox = SizedBox(height: gap);
+      final layout = Column(
+        children: [
+          SizedBox(
+            height: tallChartHeight,
+            child: wide
+                ? Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(flex: 8, child: trendCard),
+                      SizedBox(width: 12.w),
+                      Expanded(flex: 4, child: typeCard),
+                    ],
+                  )
+                : Column(
+                    children: [
+                      Expanded(child: trendCard),
+                      gapBox,
+                      Expanded(child: typeCard),
+                    ],
+                  ),
+          ),
+          gapBox,
+          _ResponsiveRow(
+            wide: wide,
+            height: chartHeight,
+            gap: gap,
+            children: [
+              card(
+                'Услуги',
+                plot(
+                  (charts) => AnalyticsHorizontalBarChart(
+                    points: charts.problemCategory,
+                  ),
+                ),
+              ),
+              card(
+                'Организации',
+                plot((charts) => AnalyticsHorizontalBarChart(points: charts.oiv)),
+              ),
+              card(
+                'Модули',
+                plot((charts) => AnalyticsBarChart(points: charts.module)),
+                subtitle: 'по ссылке #resource',
+              ),
+            ],
+          ),
+          gapBox,
+          _ResponsiveRow(
+            wide: wide,
+            height: chartHeight,
+            gap: gap,
+            children: [
+              card(
+                'Класс заявки',
+                plot((charts) => AnalyticsDonutChart(points: charts.itsmCategory)),
+              ),
+              card(
+                'Статусы',
+                plot(
+                  (charts) => AnalyticsDonutChart(
+                    points: charts.statusGroup,
+                    preferStatusColors: true,
+                  ),
+                ),
+              ),
+              card(
+                'Влияние',
+                plot((charts) => AnalyticsDonutChart(points: charts.impact)),
+              ),
+            ],
+          ),
+          gapBox,
+          _ResponsiveRow(
+            wide: wide,
+            height: chartHeight,
+            gap: gap,
+            children: [
+              card(
+                'Источник',
+                plot((charts) => AnalyticsDonutChart(points: charts.source)),
+              ),
+              card(
+                'Причина завершения',
+                plot(
+                  (charts) =>
+                      AnalyticsDonutChart(points: charts.completionReason),
+                ),
+              ),
+              card(
+                'Колонка доски',
+                plot((charts) => AnalyticsBarChart(points: charts.agileColumn)),
+              ),
+            ],
+          ),
+          gapBox,
+          _ResponsiveRow(
+            wide: wide,
+            height: tallChartHeight,
+            gap: gap,
+            children: [
+              card(
+                'Исполнители',
+                plot(
+                  (charts) => AnalyticsHorizontalBarChart(points: charts.executor),
+                ),
+              ),
+              card(
+                'Динамика по дням: создание, закрытие, решение',
+                plot(
+                  (charts) => AnalyticsDailyDetailChart(
+                    buckets: charts.dailyDetail,
+                    resolutionLine: true,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          gapBox,
+          SizedBox(
+            height: tallChartHeight,
+            child: card(
+              'Статусы по услугам',
+              plot(
+                (charts) =>
+                    AnalyticsStackedStatusChart(data: charts.statusByCategory),
+              ),
+            ),
+          ),
+        ],
+      );
+      return DashboardSkeletonScope(
+        loading: skeleton || data == null,
+        child: layout,
+      );
+    }
 
     final row2 = _ResponsiveRow(
       wide: wide,
@@ -1065,9 +1274,10 @@ class _AnalyticsChartGrid extends StatelessWidget {
 }
 
 class _SummarySection extends StatelessWidget {
-  const _SummarySection({required this.dashboard});
+  const _SummarySection({required this.dashboard, this.itsm = false});
 
   final AnalyticsDashboard dashboard;
+  final bool itsm;
 
   @override
   Widget build(BuildContext context) {
@@ -1082,9 +1292,13 @@ class _SummarySection extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'Агрегаты пересчитываются по активным фильтрам. Скорость реакции — разница между 1-м и 2-м комментарием. '
-          'Сторона ошибки определяется автоматически по тексту заявки и статусу. Время ожидания ОИВ считается от первого '
-          'напоминания «От Вас ожидают…» или последней активности по заявке в статусе ожидания.',
+          itsm
+              ? 'Агрегаты считаются по выгрузке ITSM и активным фильтрам. '
+                  'Время решения — от Created At до Completed At. SLA — Completed At не позже Resolution Target. '
+                  'Комментариев, стороны ошибки и длительности ожидания клиента в выгрузке нет.'
+              : 'Агрегаты пересчитываются по активным фильтрам. Скорость реакции — разница между 1-м и 2-м комментарием. '
+                  'Сторона ошибки определяется автоматически по тексту заявки и статусу. Время ожидания ОИВ считается от первого '
+                  'напоминания «От Вас ожидают…» или последней активности по заявке в статусе ожидания.',
           style: DdtTheme.style(
             fontSize: DdtTypography.captionSize,
             color: DdtTheme.textMuted(context),
@@ -1092,44 +1306,95 @@ class _SummarySection extends StatelessWidget {
         ),
         gap,
         panel(
-          'По категориям проблем',
+          itsm ? 'По услугам' : 'По категориям проблем',
           AnalyticsGroupTable(
-            nameTitle: 'Категория',
+            nameTitle: itsm ? 'Услуга' : 'Категория',
             rows: summary.category,
             itsmBaseUrl: baseUrl,
+            showReaction: !itsm,
           ),
         ),
         gap,
-        panel(
-          'По блокам системы',
-          AnalyticsGroupTable(
-            nameTitle: 'Блок',
-            rows: summary.block,
-            itsmBaseUrl: baseUrl,
+        if (itsm) ...[
+          panel(
+            'По исполнителям',
+            AnalyticsGroupTable(
+              nameTitle: 'Исполнитель',
+              rows: summary.member,
+              itsmBaseUrl: baseUrl,
+              showReaction: false,
+            ),
           ),
-        ),
-        gap,
-        panel(
-          'По ОИВ: ожидание ответа клиента',
-          AnalyticsOivWaitingTable(
-            rows: summary.oivWaiting,
-            itsmBaseUrl: baseUrl,
+          gap,
+          panel(
+            'По причине завершения',
+            AnalyticsGroupTable(
+              nameTitle: 'Причина',
+              rows: summary.completionReason,
+              itsmBaseUrl: baseUrl,
+              showReaction: false,
+            ),
           ),
-        ),
-        gap,
-        panel(
-          'По стороне ошибки',
-          AnalyticsGroupTable(
-            nameTitle: 'Сторона',
-            rows: summary.errorSide,
-            itsmBaseUrl: baseUrl,
+          gap,
+          panel(
+            'По источникам',
+            AnalyticsGroupTable(
+              nameTitle: 'Источник',
+              rows: summary.source,
+              itsmBaseUrl: baseUrl,
+              showReaction: false,
+            ),
           ),
-        ),
-        gap,
-        panel(
-          'Матрица: категория × блок',
-          AnalyticsCrossMatrixTable(matrix: summary.crossMatrix),
-        ),
+          gap,
+          panel(
+            'По командам',
+            AnalyticsGroupTable(
+              nameTitle: 'Команда',
+              rows: summary.block,
+              itsmBaseUrl: baseUrl,
+              showReaction: false,
+            ),
+          ),
+          gap,
+          panel(
+            'Матрица: услуга × класс заявки',
+            AnalyticsCrossMatrixTable(
+              matrix: summary.crossMatrix,
+              cornerTitle: 'Услуга \\ Класс',
+            ),
+          ),
+        ] else ...[
+          panel(
+            'По блокам системы',
+            AnalyticsGroupTable(
+              nameTitle: 'Блок',
+              rows: summary.block,
+              itsmBaseUrl: baseUrl,
+            ),
+          ),
+          gap,
+          panel(
+            'По ОИВ: ожидание ответа клиента',
+            AnalyticsOivWaitingTable(
+              rows: summary.oivWaiting,
+              itsmBaseUrl: baseUrl,
+            ),
+          ),
+          gap,
+          panel(
+            'По стороне ошибки',
+            AnalyticsGroupTable(
+              nameTitle: 'Сторона',
+              rows: summary.errorSide,
+              itsmBaseUrl: baseUrl,
+            ),
+          ),
+          gap,
+          panel(
+            'Матрица: категория × блок',
+            AnalyticsCrossMatrixTable(matrix: summary.crossMatrix),
+          ),
+        ],
       ],
     );
   }
@@ -1140,11 +1405,13 @@ class _RequestsSection extends StatelessWidget {
     required this.records,
     required this.onMore,
     this.title = 'Таблица заявок',
+    this.itsm = false,
   });
 
   final AnalyticsRecordsPage records;
   final VoidCallback onMore;
   final String title;
+  final bool itsm;
 
   @override
   Widget build(BuildContext context) {
@@ -1158,7 +1425,7 @@ class _RequestsSection extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          AnalyticsRequestsTable(rows: records.items),
+          AnalyticsRequestsTable(rows: records.items, itsm: itsm),
           if (records.hasMore) ...[
             SizedBox(height: 12.h),
             Center(

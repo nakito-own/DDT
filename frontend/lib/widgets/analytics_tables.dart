@@ -87,8 +87,8 @@ class AnalyticsDataTable extends StatelessWidget {
                 ? DdtTheme.darkSurfaceSubtle.withValues(alpha: 0.72)
                 : DdtTheme.lightSurfaceSubtle.withValues(alpha: 0.80),
             border: Border(
-              top: BorderSide(color: borderColor),
-              bottom: BorderSide(color: borderColor),
+              top: BorderSide(color: borderColor, width: DdtTheme.borderWidth),
+              bottom: BorderSide(color: borderColor, width: DdtTheme.borderWidth),
             ),
           ),
           child: Padding(
@@ -203,7 +203,7 @@ class _HoverRowState extends State<_HoverRow> {
           color: _hovered
               ? AppColors.primary.withValues(alpha: 0.05)
               : Colors.transparent,
-          border: Border(bottom: BorderSide(color: widget.borderColor)),
+          border: Border(bottom: BorderSide(color: widget.borderColor, width: DdtTheme.borderWidth)),
         ),
         child: widget.child,
       ),
@@ -317,6 +317,7 @@ class _Badge extends StatelessWidget {
         borderRadius: DdtTheme.badgeBorderRadius,
         border: Border.all(
           color: tint.withValues(alpha: isDark ? 0.38 : 0.24),
+          width: DdtTheme.borderWidth,
         ),
       ),
       child: Text(
@@ -349,11 +350,13 @@ class AnalyticsGroupTable extends StatelessWidget {
     required this.nameTitle,
     required this.rows,
     required this.itsmBaseUrl,
+    this.showReaction = true,
   });
 
   final String nameTitle;
   final List<AnalyticsGroupRow> rows;
   final String itsmBaseUrl;
+  final bool showReaction;
 
   @override
   Widget build(BuildContext context) {
@@ -368,11 +371,12 @@ class AnalyticsGroupTable extends StatelessWidget {
           width: 100,
           align: TextAlign.right,
         ),
-        const AnalyticsTableColumn(
-          'Ср. реакция',
-          width: 90,
-          align: TextAlign.right,
-        ),
+        if (showReaction)
+          const AnalyticsTableColumn(
+            'Ср. реакция',
+            width: 90,
+            align: TextAlign.right,
+          ),
         const AnalyticsTableColumn(
           'Закрыто',
           width: 76,
@@ -404,10 +408,11 @@ class AnalyticsGroupTable extends StatelessWidget {
               formatAnalyticsDuration(rows[i].avgResolutionHours),
               align: TextAlign.right,
             ),
-            _CellText(
-              formatAnalyticsReaction(rows[i].avgReactionHours),
-              align: TextAlign.right,
-            ),
+            if (showReaction)
+              _CellText(
+                formatAnalyticsReaction(rows[i].avgReactionHours),
+                align: TextAlign.right,
+              ),
             _CellText('${rows[i].closed}', align: TextAlign.right),
             _CellText('${rows[i].inProgress}', align: TextAlign.right),
             _CellText('${rows[i].waiting}', align: TextAlign.right),
@@ -476,9 +481,14 @@ class AnalyticsOivWaitingTable extends StatelessWidget {
 }
 
 class AnalyticsCrossMatrixTable extends StatelessWidget {
-  const AnalyticsCrossMatrixTable({super.key, required this.matrix});
+  const AnalyticsCrossMatrixTable({
+    super.key,
+    required this.matrix,
+    this.cornerTitle = 'Категория \\ Блок',
+  });
 
   final AnalyticsCrossMatrix matrix;
+  final String cornerTitle;
 
   @override
   Widget build(BuildContext context) {
@@ -489,7 +499,7 @@ class AnalyticsCrossMatrixTable extends StatelessWidget {
       maxHeight: 620,
       columns: [
         _numColumn,
-        const AnalyticsTableColumn('Категория \\ Блок', width: 240),
+        AnalyticsTableColumn(cornerTitle, width: 240),
         for (final col in matrix.cols)
           AnalyticsTableColumn(col, width: 96, align: TextAlign.center),
         const AnalyticsTableColumn('Итого', width: 70, align: TextAlign.center),
@@ -528,9 +538,10 @@ class AnalyticsCrossMatrixTable extends StatelessWidget {
 
 /// «Таблица заявок».
 class AnalyticsRequestsTable extends StatelessWidget {
-  const AnalyticsRequestsTable({super.key, required this.rows});
+  const AnalyticsRequestsTable({super.key, required this.rows, this.itsm = false});
 
   final List<AnalyticsTableRow> rows;
+  final bool itsm;
 
   static Color? _typeColor(String? type) => switch (type) {
     'Ошибка' => _dangerColor,
@@ -560,6 +571,7 @@ class AnalyticsRequestsTable extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (itsm) return _itsmTable();
     return AnalyticsDataTable(
       maxHeight: 640,
       columns: const [
@@ -605,6 +617,55 @@ class AnalyticsRequestsTable extends StatelessWidget {
               align: TextAlign.right,
             ),
             _CellText(row.errorSide ?? '—'),
+            _sla(row),
+          ],
+      ],
+    );
+  }
+
+  Widget _itsmTable() {
+    return AnalyticsDataTable(
+      maxHeight: 640,
+      columns: const [
+        AnalyticsTableColumn('ID', width: 90),
+        AnalyticsTableColumn('Состояние', width: 100),
+        AnalyticsTableColumn('Класс', width: 150),
+        AnalyticsTableColumn('Услуга', width: 220),
+        AnalyticsTableColumn('Тема', width: 260),
+        AnalyticsTableColumn('Исполнитель', width: 140),
+        AnalyticsTableColumn('Заявитель', width: 160),
+        AnalyticsTableColumn('Организация', width: 180),
+        AnalyticsTableColumn('Источник', width: 140),
+        AnalyticsTableColumn('Влияние', width: 100),
+        AnalyticsTableColumn('Создана', width: 96),
+        AnalyticsTableColumn('Закрыта', width: 96),
+        AnalyticsTableColumn('Обработка', width: 86, align: TextAlign.right),
+        AnalyticsTableColumn('Причина', width: 140),
+        AnalyticsTableColumn('SLA', width: 50, align: TextAlign.center),
+      ],
+      rows: [
+        for (final row in rows)
+          [
+            _TicketLink(id: row.id, url: row.permalink),
+            _Badge(
+              row.stateLabel,
+              row.isClosed ? _successColor : AppColors.primary,
+            ),
+            _CellText(row.itsmCategory ?? '—', tooltip: true),
+            _CellText(row.problemCategory ?? '—', tooltip: true),
+            _CellText(row.subject ?? '—', tooltip: true),
+            _CellText(row.member ?? '—', tooltip: true),
+            _CellText(row.requestedBy ?? '—', tooltip: true),
+            _CellText(row.oiv ?? '—', tooltip: true),
+            _CellText(row.source ?? '—', tooltip: true),
+            _CellText(row.impact ?? '—'),
+            _CellText(formatAnalyticsDate(row.createdAt)),
+            _CellText(formatAnalyticsDate(row.completedAt)),
+            _CellText(
+              formatAnalyticsDuration(row.resolutionHours),
+              align: TextAlign.right,
+            ),
+            _CellText(row.completionReason ?? '—', tooltip: true),
             _sla(row),
           ],
       ],

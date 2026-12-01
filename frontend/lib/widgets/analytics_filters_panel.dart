@@ -329,7 +329,7 @@ class _ExcludeWeekendsSwitch extends StatelessWidget {
       decoration: BoxDecoration(
         color: DdtTheme.inputFillColor(context),
         borderRadius: DdtTheme.inputControlBorderRadius,
-        border: Border.all(color: DdtTheme.borderSubtle(context)),
+        border: Border.all(color: DdtTheme.borderSubtle(context), width: DdtTheme.borderWidth),
       ),
       child: Row(
         children: [

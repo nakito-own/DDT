@@ -27,7 +27,7 @@ class DdtSwitch extends StatelessWidget {
     final interactive = enabled && onChanged != null;
 
     final trackOn = DdtTheme.primaryColor;
-    final trackOff = isDark ? const Color(0xFF262B38) : const Color(0xFFCBD5E1);
+    final trackOff = isDark ? const Color(0xFF292B32) : const Color(0xFFCBD5E1);
     final borderColor = value
         ? DdtTheme.primaryColor
         : (isDark ? DdtTheme.darkBorderStrong : DdtTheme.lightBorderStrong);
@@ -45,7 +45,7 @@ class DdtSwitch extends StatelessWidget {
           decoration: BoxDecoration(
             color: value ? trackOn : trackOff,
             borderRadius: BorderRadius.circular(_trackHeight.r),
-            border: Border.all(color: borderColor),
+            border: Border.all(color: borderColor, width: DdtTheme.borderWidth),
           ),
           child: AnimatedAlign(
             duration: DdtTheme.selectionAnimationDuration,

@@ -52,7 +52,7 @@ class DdtAppInput extends StatefulWidget {
     this.autofillHints,
     this.errorText,
     this.borderRadius,
-    this.borderWidth = 1.0,
+    this.borderWidth = DdtTheme.borderWidth,
     this.textAlign = TextAlign.start,
     this.obscureText,
     this.filled = true,
@@ -62,8 +62,8 @@ class DdtAppInput extends StatefulWidget {
   final String? label;
   final String? hint;
   final String? initialValue;
-  final FaIconData? prefixIcon;
-  final FaIconData? suffixIcon;
+  final IconData? prefixIcon;
+  final IconData? suffixIcon;
   final InputType type;
   final DdtInputVariant variant;
   final ValueChanged<String>? onChanged;

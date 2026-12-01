@@ -20,6 +20,39 @@ enum AppNotificationCategory {
 
 enum AppNotificationTarget { mail, calendar, task, none }
 
+class CalendarEventNotice {
+  const CalendarEventNotice({
+    this.subject = '',
+    this.agenda = '',
+    this.agendaType = 'text',
+    this.location = '',
+    this.start,
+    this.end,
+  });
+
+  final String subject;
+  final String agenda;
+  final String agendaType;
+  final String location;
+  final DateTime? start;
+  final DateTime? end;
+
+  bool get hasAgenda => agenda.trim().isNotEmpty;
+
+  factory CalendarEventNotice.fromJson(Map<String, dynamic> json) {
+    final startRaw = json['start'];
+    final endRaw = json['end'];
+    return CalendarEventNotice(
+      subject: json['subject'] as String? ?? '',
+      agenda: json['agenda'] as String? ?? '',
+      agendaType: json['agenda_type'] as String? ?? 'text',
+      location: json['location'] as String? ?? '',
+      start: startRaw == null ? null : DateTime.parse(startRaw as String),
+      end: endRaw == null ? null : DateTime.parse(endRaw as String),
+    );
+  }
+}
+
 class AppNotification {
   const AppNotification({
     required this.id,
@@ -34,6 +67,8 @@ class AppNotification {
     this.spaceKey,
     this.focusAt,
     this.matchSubject,
+    this.silent = false,
+    this.calendarEvent,
   });
 
   final String id;
@@ -48,6 +83,11 @@ class AppNotification {
   final String? spaceKey;
   final DateTime? focusAt;
   final String? matchSubject;
+  final bool silent;
+  final CalendarEventNotice? calendarEvent;
+
+  bool get isCalendarEvent =>
+      category == AppNotificationCategory.calendarUpdated;
 
   AppNotificationTarget get target {
     switch (targetKind) {
@@ -82,6 +122,7 @@ class AppNotification {
 
   factory AppNotification.fromJson(Map<String, dynamic> json) {
     final focusRaw = json['focus_at'];
+    final noticeRaw = json['calendar_event'];
     return AppNotification(
       id: json['id'] as String,
       category: AppNotificationCategory.fromApi(
@@ -96,6 +137,10 @@ class AppNotification {
       spaceKey: json['space_key'] as String?,
       focusAt: focusRaw == null ? null : DateTime.parse(focusRaw as String),
       matchSubject: json['match_subject'] as String?,
+      silent: json['silent'] == true,
+      calendarEvent: noticeRaw is Map
+          ? CalendarEventNotice.fromJson(Map<String, dynamic>.from(noticeRaw))
+          : null,
     );
   }
 
@@ -112,5 +157,7 @@ class AppNotification {
     spaceKey: spaceKey,
     focusAt: focusAt,
     matchSubject: matchSubject,
+    silent: silent,
+    calendarEvent: calendarEvent,
   );
 }

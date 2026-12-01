@@ -201,14 +201,14 @@ class FlowDrawEditorStyle {
     final dark = brightness == Brightness.dark;
     return FlowDrawEditorStyle(
       decoration: BoxDecoration(
-        color: dark ? const Color(0xFF10131A) : const Color(0xFFF3F6FB),
+        color: dark ? const Color(0xFF121417) : const Color(0xFFF3F6FB),
       ),
       gridStyle: FlGridStyle(
         lineColor: dark
-            ? const Color.fromARGB(70, 168, 176, 194)
+            ? const Color.fromARGB(70, 174, 176, 184)
             : const Color.fromARGB(64, 92, 108, 136),
         intersectionColor: dark
-            ? const Color.fromARGB(40, 186, 194, 210)
+            ? const Color.fromARGB(40, 192, 194, 200)
             : const Color.fromARGB(48, 120, 134, 160),
       ),
     );

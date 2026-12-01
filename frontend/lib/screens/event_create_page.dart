@@ -389,7 +389,7 @@ class _EventCreatePageState extends State<EventCreatePage> {
                         ),
                       ),
                       Container(
-                        width: 1,
+                        width: DdtTheme.borderWidth,
                         color: DdtTheme.borderSubtle(context),
                       ),
                       SizedBox(width: 20.w),

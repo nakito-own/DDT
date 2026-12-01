@@ -68,6 +68,7 @@ abstract final class DdtToast {
                         borderRadius: BorderRadius.circular(8.r),
                         border: Border.all(
                           color: accentColor.withValues(alpha: 0.28),
+                          width: DdtTheme.borderWidth,
                         ),
                       ),
                       child: DdtIcon(

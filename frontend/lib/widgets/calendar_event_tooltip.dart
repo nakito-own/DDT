@@ -692,6 +692,7 @@ class _MoreAttendeesButton extends StatelessWidget {
               color: isDark
                   ? Colors.white.withValues(alpha: 0.16)
                   : DdtTheme.lightBorderSubtle.withValues(alpha: 0.9),
+                  width: DdtTheme.borderWidth,
             ),
           ),
           child: Text(
@@ -887,7 +888,7 @@ class _TooltipIconButton extends StatelessWidget {
     required this.onTap,
   });
 
-  final FaIconData icon;
+  final IconData icon;
   final String tooltip;
   final VoidCallback onTap;
 
@@ -1109,7 +1110,7 @@ class _RsvpIconButton extends StatelessWidget {
     required this.onTap,
   });
 
-  final FaIconData icon;
+  final IconData icon;
   final Color color;
   final String tooltip;
   final bool busy;
@@ -1196,7 +1197,7 @@ class _FrostedGlass extends StatelessWidget {
           decoration: BoxDecoration(
             color: fill,
             borderRadius: radius,
-            border: Border.all(color: edge.withValues(alpha: 0.8)),
+            border: Border.all(color: edge.withValues(alpha: 0.8), width: DdtTheme.borderWidth),
           ),
           child: Material(
             type: MaterialType.transparency,

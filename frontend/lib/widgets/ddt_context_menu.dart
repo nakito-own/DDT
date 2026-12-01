@@ -23,7 +23,7 @@ class DdtContextMenuItem {
     this.isSelected = false,
   });
 
-  final FaIconData icon;
+  final IconData icon;
   final String label;
   final VoidCallback onTap;
   final bool isDestructive;
@@ -535,7 +535,7 @@ class _DdtContextMenuItemTileState extends State<_DdtContextMenuItemTile> {
             borderRadius: BorderRadius.circular(
               DdtContextMenu.itemBorderRadius.r,
             ),
-            border: borderColor != null ? Border.all(color: borderColor) : null,
+            border: borderColor != null ? Border.all(color: borderColor, width: DdtTheme.borderWidth) : null,
           ),
           child: Row(
             children: [
