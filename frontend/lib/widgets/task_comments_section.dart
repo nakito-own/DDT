@@ -324,6 +324,7 @@ class _CommentBubble extends StatelessWidget {
                         alpha: isDark ? 0.34 : 0.22,
                       )
                     : DdtTheme.glassBorderColor(brightness),
+                    width: DdtTheme.borderWidth,
               ),
             ),
             child: Column(

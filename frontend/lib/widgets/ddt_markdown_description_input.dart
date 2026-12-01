@@ -219,8 +219,9 @@ class _DdtMarkdownDescriptionInputState
                   : DdtTheme.inputControlBorderRadius,
               border: Border.all(
                 color: isDark
-                    ? Colors.white.withValues(alpha: 0.10)
+                    ? Colors.white.withValues(alpha: 0.16)
                     : DdtTheme.borderSubtle(context),
+                    width: DdtTheme.borderWidth,
               ),
             ),
             child: SingleChildScrollView(
@@ -242,7 +243,7 @@ class _DdtMarkdownDescriptionInputState
                 : BoxDecoration(
                     color: fill,
                     borderRadius: DdtTheme.inputControlBorderRadius,
-                    border: Border.all(color: border),
+                    border: Border.all(color: border, width: DdtTheme.borderWidth),
                     boxShadow: _focused
                         ? DdtTheme.inputFocusShadow(context)
                         : null,
@@ -321,7 +322,7 @@ class _ListFormatButton extends StatelessWidget {
   });
 
   final DdtMarkdownLiveController controller;
-  final FaIconData icon;
+  final IconData icon;
   final String tooltip;
   final bool Function(DdtMarkdownLiveController controller) activeOf;
   final VoidCallback onPressed;

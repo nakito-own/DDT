@@ -76,7 +76,7 @@ class TaskCard extends StatelessWidget {
                         ? Colors.white.withValues(alpha: 0.06)
                         : const Color(0xFFF1F5F9),
                     borderRadius: DdtTheme.badgeBorderRadius,
-                    border: Border.all(color: DdtTheme.borderSubtle(context)),
+                    border: Border.all(color: DdtTheme.borderSubtle(context), width: DdtTheme.borderWidth),
                   ),
                   child: Text(
                     'Архив',
@@ -129,8 +129,8 @@ class TaskCard extends StatelessWidget {
           ],
           SizedBox(height: 9.h),
           Container(
-            height: 1,
-            color: DdtTheme.borderSubtle(context).withValues(alpha: 0.7),
+            height: DdtTheme.borderWidth,
+            color: DdtTheme.borderSubtle(context).withValues(alpha: 0.9),
           ),
           SizedBox(height: 7.h),
           _TaskCardTags(task: task, overdue: overdue),
@@ -330,7 +330,7 @@ class _StatusTag extends StatelessWidget {
       decoration: BoxDecoration(
         color: color.withValues(alpha: isDark ? 0.18 : 0.10),
         borderRadius: DdtTheme.badgeBorderRadius,
-        border: Border.all(color: color.withValues(alpha: isDark ? 0.38 : 0.24)),
+        border: Border.all(color: color.withValues(alpha: isDark ? 0.50 : 0.36), width: DdtTheme.borderWidth),
       ),
       child: Text(
         label,
@@ -347,7 +347,7 @@ class _StatusTag extends StatelessWidget {
 class _MetaTag extends StatelessWidget {
   const _MetaTag({required this.icon, required this.label, this.color});
 
-  final FaIconData icon;
+  final IconData icon;
   final String label;
   final Color? color;
 
@@ -365,8 +365,9 @@ class _MetaTag extends StatelessWidget {
         borderRadius: DdtTheme.badgeBorderRadius,
         border: Border.all(
           color: (color ?? DdtTheme.borderSubtle(context)).withValues(
-            alpha: color == null ? 1 : (isDark ? 0.38 : 0.28),
+            alpha: color == null ? 1 : (isDark ? 0.50 : 0.40),
           ),
+          width: DdtTheme.borderWidth,
         ),
       ),
       child: Row(

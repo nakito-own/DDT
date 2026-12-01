@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -33,6 +34,7 @@ class AnalyticsDateBounds(BaseModel):
 
 
 class AnalyticsQueryRequest(BaseModel):
+    source: Literal["stp", "stp_itsm"] = "stp"
     date_column: str | None = None
     period_start: date | None = None
     period_end: date | None = None
@@ -58,6 +60,8 @@ class AnalyticsKpi(BaseModel):
     reaction_count: int
     errors: int
     waiting_open: int
+    reopened: int = 0
+    satisfaction_known: int = 0
     top_waiting_oiv: str | None = None
     top_waiting_oiv_hours: float | None = None
     top_waiting_oiv_open: int = 0
@@ -113,6 +117,11 @@ class AnalyticsCharts(BaseModel):
     daily_detail: list[AnalyticsDailyBucket]
     status_by_category: AnalyticsStatusByCategory
     solved: AnalyticsSolved
+    source: list[CountPoint] = Field(default_factory=list)
+    impact: list[CountPoint] = Field(default_factory=list)
+    completion_reason: list[CountPoint] = Field(default_factory=list)
+    agile_column: list[CountPoint] = Field(default_factory=list)
+    itsm_category: list[CountPoint] = Field(default_factory=list)
     priority: list[CountPoint] = Field(default_factory=list)
     executor: list[CountPoint] = Field(default_factory=list)
     author: list[CountPoint] = Field(default_factory=list)
@@ -153,6 +162,9 @@ class AnalyticsSummary(BaseModel):
     block: list[AnalyticsGroupRow]
     error_side: list[AnalyticsGroupRow]
     oiv_waiting: list[AnalyticsOivWaitingRow]
+    member: list[AnalyticsGroupRow] = Field(default_factory=list)
+    source: list[AnalyticsGroupRow] = Field(default_factory=list)
+    completion_reason: list[AnalyticsGroupRow] = Field(default_factory=list)
     cross_matrix: AnalyticsCrossMatrix
 
 
@@ -175,6 +187,10 @@ class AnalyticsTableRow(BaseModel):
     error_side: str | None = None
     sla_met: bool | None = None
     is_overdue: bool = False
+    source: str | None = None
+    impact: str | None = None
+    completion_reason: str | None = None
+    itsm_category: str | None = None
 
 
 class AnalyticsRecordsPage(BaseModel):

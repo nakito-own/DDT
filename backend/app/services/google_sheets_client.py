@@ -79,29 +79,20 @@ class GoogleSheetsClient:
             http=httplib2.Http(timeout=timeout),
         )
 
-    def fetch_sheet_values(self, spreadsheet_id: str, sheet_name: str) -> list[list[object]]:
+    def _service(self):
+        # static_discovery skips the discovery-document download, which
+        # otherwise runs on every request and surfaces as TimeoutError.
+        return build(
+            "sheets",
+            "v4",
+            http=self._authorized_http(),
+            cache_discovery=False,
+            static_discovery=True,
+        )
+
+    def _execute(self, call, *, not_found_detail: str):
         try:
-            # static_discovery skips the discovery-document download, which
-            # otherwise runs on every request and surfaces as TimeoutError.
-            service = build(
-                "sheets",
-                "v4",
-                http=self._authorized_http(),
-                cache_discovery=False,
-                static_discovery=True,
-            )
-            result = (
-                service.spreadsheets()
-                .values()
-                .get(
-                    spreadsheetId=spreadsheet_id,
-                    range=f"'{sheet_name}'",
-                    majorDimension="ROWS",
-                    valueRenderOption="FORMATTED_VALUE",
-                    dateTimeRenderOption="FORMATTED_STRING",
-                )
-                .execute(num_retries=1)
-            )
+            return call(self._service())
         except HttpError as exc:
             try:
                 status = int(getattr(exc.resp, "status", 0) or 0)
@@ -114,10 +105,7 @@ class GoogleSheetsClient:
                     status_code=status,
                 ) from exc
             if status == 404:
-                raise GoogleSheetsAccessError(
-                    f"Spreadsheet or sheet '{sheet_name}' was not found.",
-                    status_code=404,
-                ) from exc
+                raise GoogleSheetsAccessError(not_found_detail, status_code=404) from exc
             raise GoogleSheetsAccessError(
                 "Google Sheets API request failed",
                 status_code=status or 502,
@@ -135,6 +123,34 @@ class GoogleSheetsClient:
                 status_code=502,
             ) from exc
 
+    def list_sheet_titles(self, spreadsheet_id: str) -> list[str]:
+        result = self._execute(
+            lambda service: service.spreadsheets()
+            .get(spreadsheetId=spreadsheet_id, fields="sheets.properties.title")
+            .execute(num_retries=1),
+            not_found_detail="Spreadsheet was not found.",
+        )
+        titles = []
+        for sheet in result.get("sheets", []):
+            title = ((sheet.get("properties") or {}).get("title") or "").strip()
+            if title:
+                titles.append(title)
+        return titles
+
+    def fetch_sheet_values(self, spreadsheet_id: str, sheet_name: str) -> list[list[object]]:
+        result = self._execute(
+            lambda service: service.spreadsheets()
+            .values()
+            .get(
+                spreadsheetId=spreadsheet_id,
+                range=f"'{sheet_name}'",
+                majorDimension="ROWS",
+                valueRenderOption="FORMATTED_VALUE",
+                dateTimeRenderOption="FORMATTED_STRING",
+            )
+            .execute(num_retries=1),
+            not_found_detail=f"Spreadsheet or sheet '{sheet_name}' was not found.",
+        )
         return result.get("values", [])
 
 

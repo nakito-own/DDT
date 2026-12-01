@@ -118,7 +118,7 @@ class DdtMobileNavigationBar extends StatelessWidget {
               decoration: BoxDecoration(
                 color: fill,
                 borderRadius: BorderRadius.circular(_radius),
-                border: Border.all(color: border),
+                border: Border.all(color: border, width: DdtTheme.borderWidth),
               ),
               child: Padding(
                 padding: const EdgeInsets.symmetric(

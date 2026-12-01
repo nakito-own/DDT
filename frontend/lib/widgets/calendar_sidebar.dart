@@ -508,7 +508,7 @@ class _PeriodArrow extends StatefulWidget {
     required this.onPressed,
   });
 
-  final FaIconData icon;
+  final IconData icon;
   final String tooltip;
   final VoidCallback onPressed;
 
@@ -629,7 +629,7 @@ class _MiniDayBadge extends StatelessWidget {
                   : null),
         borderRadius: BorderRadius.circular(6.r),
         border: today && !selected
-            ? Border.all(color: accent, width: 1.2)
+            ? Border.all(color: accent, width: 1)
             : null,
       ),
       child: Text(
@@ -771,7 +771,7 @@ class _MiniDayCellState extends State<_MiniDayCell> {
                 color: fill,
                 borderRadius: BorderRadius.circular(6.r),
                 border: today
-                    ? Border.all(color: accent, width: 1.2)
+                    ? Border.all(color: accent, width: 1)
                     : null,
               ),
               child: Text(
@@ -844,7 +844,7 @@ class _MiniMonthCellState extends State<_MiniMonthCell> {
             color: fill,
             borderRadius: BorderRadius.circular(8.r),
             border: widget.today && !selected
-                ? Border.all(color: accent, width: 1.5)
+                ? Border.all(color: accent, width: 1.25)
                 : null,
           ),
           child: Text(
@@ -1150,7 +1150,10 @@ class _CalendarSourceRowState extends State<_CalendarSourceRow> {
               enableHoverFill: enabled,
               backgroundColor: fill,
               borderRadius: radius,
-              border: Border.all(color: borderColor, width: 1),
+              border: Border.all(
+                color: borderColor,
+                width: DdtTheme.borderWidth,
+              ),
               child: Padding(
                 padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 6.h),
                 child: Row(

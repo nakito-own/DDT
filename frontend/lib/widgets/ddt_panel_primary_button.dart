@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
-import '../theme/ddt_icons.dart';
 import '../theme/ddt_theme.dart';
 import '../theme/ddt_typography.dart';
 import 'ddt_icon.dart';
@@ -16,7 +15,7 @@ class DdtPanelPrimaryButton extends StatefulWidget {
   });
 
   final String label;
-  final FaIconData icon;
+  final IconData icon;
   final VoidCallback onPressed;
 
   @override
@@ -61,6 +60,7 @@ class _DdtPanelPrimaryButtonState extends State<DdtPanelPrimaryButton> {
             borderRadius: DdtTheme.inputControlBorderRadius,
             border: Border.all(
               color: Colors.white.withValues(alpha: isDark ? 0.14 : 0.18),
+              width: DdtTheme.borderWidth,
             ),
             boxShadow: [
               BoxShadow(

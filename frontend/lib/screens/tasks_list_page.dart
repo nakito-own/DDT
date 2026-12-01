@@ -48,6 +48,8 @@ class TasksListPage extends StatelessWidget {
           previous.statusFilters != current.statusFilters ||
           previous.priorityFilter != current.priorityFilter ||
           previous.typeFilter != current.typeFilter ||
+          previous.componentFilters != current.componentFilters ||
+          previous.fieldFilters != current.fieldFilters ||
           previous.authorFilter != current.authorFilter ||
           previous.executorFilter != current.executorFilter ||
           previous.responsibleFilter != current.responsibleFilter ||

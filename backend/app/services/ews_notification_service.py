@@ -479,6 +479,7 @@ class EwsNotificationService:
             return None
         focus = described.get("focus_at")
         open_item = event_name != "DeletedEvent"
+        notice_source = current if current is not None else previous
         return _payload(
             category="calendar_updated",
             title=described["title"],
@@ -490,6 +491,7 @@ class EwsNotificationService:
             focus_at=focus.isoformat() if isinstance(focus, datetime) else None,
             match_subject=described.get("subject") if open_item else None,
             silent=bool(described.get("silent")),
+            calendar_event=_calendar_notice(notice_source),
         )
 
     def _prime_calendar(self, token_hash: str, account: Account) -> None:
@@ -564,6 +566,41 @@ def _event_item_id(event: Any) -> str | None:
     return str(item_id) if item_id else None
 
 
+def _read_item_agenda(item: Any) -> tuple[str, str]:
+    return _agenda_from_raw(getattr(item, "body", None))
+
+
+def _agenda_from_raw(raw_body: Any) -> tuple[str, str]:
+    if raw_body is None:
+        return "", "text"
+    kind = str(getattr(raw_body, "body_type", "") or "")
+    content = str(raw_body)
+    if "HTML" in kind.upper():
+        return content[:12000], "html"
+    return plain_text(content)[:4000], "text"
+
+
+def _calendar_notice(snapshot: dict | None) -> dict[str, Any] | None:
+    if not snapshot:
+        return None
+    return {
+        "subject": " ".join(str(snapshot.get("subject") or "").split()),
+        "agenda": str(snapshot.get("agenda") or ""),
+        "agenda_type": snapshot.get("agenda_type") or "text",
+        "location": " ".join(str(snapshot.get("location") or "").split()),
+        "start": _iso(snapshot.get("start")),
+        "end": _iso(snapshot.get("end")),
+    }
+
+
+def _iso(value: Any) -> str | None:
+    if not isinstance(value, datetime):
+        return None
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.isoformat()
+
+
 def _read_item_body(item: Any, *, allow_fetch: bool) -> tuple[str, bool]:
     if not allow_fetch and (
         not hasattr(item, "__dict__") or "body" not in item.__dict__
@@ -595,17 +632,23 @@ def _snapshot_from_item(item: Any, *, include_body: bool) -> dict:
                 attendees.append(key)
     body = ""
     body_known = False
+    agenda = ""
+    agenda_type = "text"
     if include_body:
         body, body_known = _read_item_body(item, allow_fetch=True)
+        agenda, agenda_type = _read_item_agenda(item)
     else:
         cached = item.__dict__.get("body") if hasattr(item, "__dict__") else None
         if cached is not None:
             body, body_known = plain_text(str(cached))[:4000], True
+            agenda, agenda_type = _agenda_from_raw(cached)
     return {
         "id": str(getattr(item, "id", "") or ""),
         "subject": str(getattr(item, "subject", "") or ""),
         "body": body[:4000],
         "body_known": body_known,
+        "agenda": agenda,
+        "agenda_type": agenda_type,
         "start": getattr(item, "start", None),
         "end": getattr(item, "end", None),
         "location": str(getattr(item, "location", "") or ""),
@@ -625,8 +668,9 @@ def _payload(
     focus_at: str | None = None,
     match_subject: str | None = None,
     silent: bool = False,
+    calendar_event: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    return {
+    payload = {
         "id": str(uuid.uuid4()),
         "category": category,
         "title": title,
@@ -639,6 +683,9 @@ def _payload(
         "match_subject": match_subject,
         "silent": silent,
     }
+    if calendar_event is not None:
+        payload["calendar_event"] = calendar_event
+    return payload
 
 
 ews_notification_service = EwsNotificationService()

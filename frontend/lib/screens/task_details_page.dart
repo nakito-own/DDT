@@ -508,7 +508,7 @@ class _TaskMainContent extends StatelessWidget {
           _TaskRelationsBlock(task: task),
           Divider(
             height: 32.h,
-            thickness: 1,
+            thickness: DdtTheme.borderWidth,
             color: DdtTheme.sidePanelDivider(context),
           ),
           TaskCommentsSection(
@@ -666,11 +666,11 @@ class _TaskHeader extends StatelessWidget {
 }
 
 /// Painted height of the fullscreen edit icon.
-/// App-bar glyphs are 16 before [DdtIcon.visualScale], about 14 on screen.
-const double _taskMarkSize = 14;
+/// Matches an app-bar glyph, whose slot is 16.
+const double _taskMarkSize = 16 * DdtIcon.visualScale;
 
 /// Copy actions sit beside the key and stay smaller than the main marks.
-const double _taskCopyMarkSize = 11;
+const double _taskCopyMarkSize = _taskMarkSize * 11 / 14;
 
 class _FullscreenTaskToolbar extends StatefulWidget {
   const _FullscreenTaskToolbar({required this.task, required this.onEdit});
@@ -788,7 +788,7 @@ class _TaskMarkButton extends StatelessWidget {
     this.size = _taskMarkSize,
   });
 
-  final FaIconData icon;
+  final IconData icon;
   final String label;
   final VoidCallback onPressed;
   final double size;

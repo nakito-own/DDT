@@ -120,7 +120,7 @@ class _ComposeEventPanelState extends State<ComposeEventPanel> {
           enableHoverFill: true,
           borderRadius: DdtTheme.inputControlBorderRadius,
           backgroundColor: DdtTheme.inputFillColor(context),
-          border: Border.all(color: DdtTheme.borderSubtle(context)),
+          border: Border.all(color: DdtTheme.borderSubtle(context), width: DdtTheme.borderWidth),
           padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
           child: Row(
             children: [

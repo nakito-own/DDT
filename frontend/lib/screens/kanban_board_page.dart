@@ -336,15 +336,15 @@ class _KanbanBoardPageState extends State<KanbanBoardPage> {
             top: underBar + _kCompactKanbanTopFadeHeight.h,
             bottom: kDdtScrollEdgeFadeHeight.h,
             child: PageView.builder(
-              controller: _columnController,
-              itemCount: statuses.length,
-              onPageChanged: (next) {
-                if (next == _columnIndex) return;
-                setState(() => _columnIndex = next);
-              },
-              itemBuilder: (context, page) {
-                return _plainKanbanList(statuses[page]);
-              },
+            controller: _columnController,
+            itemCount: statuses.length,
+            onPageChanged: (next) {
+              if (next == _columnIndex) return;
+              setState(() => _columnIndex = next);
+            },
+            itemBuilder: (context, page) {
+              return _plainKanbanList(statuses[page]);
+            },
             ),
           ),
         ),
@@ -392,7 +392,27 @@ class _KanbanBoardPageState extends State<KanbanBoardPage> {
             return _compactKanban(context);
           }
 
-          final statuses = context.watch<TasksBloc>().state.boardStatuses;
+          final board = context.watch<TasksBloc>().state;
+          final statuses = board.boardStatuses;
+
+          if (board.fixedStatusPanels) {
+            final gap = DdtTheme.shellSize(DdtTheme.kanbanColumnGap);
+            final width = (constraints.maxWidth - gap * 2) / 3;
+            final columns = ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.only(bottom: DdtTheme.scrollbarGutter),
+              itemCount: statuses.length,
+              separatorBuilder: (context, index) => const _KanbanColumnGap(),
+              itemBuilder: (context, index) {
+                return SizedBox(
+                  width: width,
+                  child: _kanbanColumn(statuses[index]),
+                );
+              },
+            );
+            if (!constraints.maxHeight.isFinite) return columns;
+            return SizedBox(height: constraints.maxHeight, child: columns);
+          }
 
           if (isWide) {
             return Row(
@@ -518,8 +538,9 @@ class _KanbanColumnPager extends StatelessWidget {
                       borderRadius: DdtTheme.badgeBorderRadius,
                       border: Border.all(
                         color: isDark
-                            ? Colors.white.withValues(alpha: 0.12)
+                            ? Colors.white.withValues(alpha: 0.18)
                             : DdtTheme.lightBorderSubtle,
+                            width: DdtTheme.borderWidth,
                       ),
                     ),
                     child: Text(
@@ -602,8 +623,8 @@ class _KanbanColumnState extends State<_KanbanColumn> {
   Color _resolveColumnColor(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final baseTrack = isDark
-        ? DdtTheme.darkSurface.withValues(alpha: 0.62)
-        : Colors.white.withValues(alpha: 0.62);
+        ? DdtTheme.darkSurface.withValues(alpha: 0.38)
+        : Colors.white.withValues(alpha: 0.40);
     return Color.alphaBlend(
       _statusColor.withValues(alpha: isDark ? 0.06 : 0.04),
       baseTrack,
@@ -629,7 +650,7 @@ class _KanbanColumnState extends State<_KanbanColumn> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final columnColor = _resolveColumnColor(context);
     final borderColor = isDark
-        ? Colors.white.withValues(alpha: 0.10)
+        ? Colors.white.withValues(alpha: 0.16)
         : DdtTheme.lightBorderSubtle.withValues(alpha: 0.90);
     final scrollbarGutter = DdtTheme.shellSizeOf(
       context,
@@ -643,113 +664,117 @@ class _KanbanColumnState extends State<_KanbanColumn> {
         children: [
           ClipRRect(
             borderRadius: DdtTheme.radius,
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-              child: Container(
-                decoration: BoxDecoration(
-                  color: columnColor,
-                  borderRadius: DdtTheme.radius,
-                  border: Border.all(color: borderColor),
-                ),
-                child: Stack(
-                  children: [
-                    Padding(
-                      padding: EdgeInsets.only(
-                        left: scrollbarGutter + scrollbarEdge,
-                        right: scrollbarEdge,
+            child: Stack(
+              children: [
+                // Frost sits behind the cards. A filter wrapped around them
+                // would hide the page backdrop, and the cards would paint
+                // as a flat fill.
+                Positioned.fill(
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: columnColor,
+                        border: Border.all(
+                          color: borderColor,
+                          width: DdtTheme.borderWidth,
+                        ),
                       ),
-                      child: LayoutBuilder(
-                        builder: (context, constraints) {
-                          final listPadding = EdgeInsets.only(
-                            top: _kKanbanColumnListTopInset.h,
-                            bottom:
-                                _kKanbanColumnBottomFadeHeight.h +
-                                _kKanbanColumnFadeGap.h,
-                          );
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: EdgeInsets.only(
+                    left: scrollbarGutter + scrollbarEdge,
+                    right: scrollbarEdge,
+                  ),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final listPadding = EdgeInsets.only(
+                        top: _kKanbanColumnListTopInset.h,
+                        bottom:
+                            _kKanbanColumnBottomFadeHeight.h +
+                            _kKanbanColumnFadeGap.h,
+                      );
 
-                          return ScrollConfiguration(
-                            behavior: const DdtScrollBehavior(),
-                            child: _KanbanScrollMask(
-                              top: _kKanbanColumnListTopInset.h,
-                              bottom: _kKanbanColumnBottomFadeHeight.h,
-                              child: DragTarget<Task>(
-                                onWillAcceptWithDetails: (_) => true,
-                                onMove: (details) {
-                                  _setDragOver(true);
-                                  widget.onDropPreview(
-                                    widget.status,
-                                    widget.onResolveInsertIndex(
-                                      widget.status,
-                                      details.offset,
-                                    ),
-                                  );
-                                },
-                                onLeave: (_) {
-                                  _setDragOver(false);
-                                },
-                                onAcceptWithDetails: (details) {
-                                  _setDragOver(false);
-                                  widget.onRegisterDrop(
-                                    details.data,
-                                    widget.status,
-                                    widget.dropIndex ??
-                                        widget.onResolveInsertIndex(
-                                          widget.status,
-                                          details.offset,
-                                        ),
-                                  );
-                                },
-                                builder:
-                                    (context, candidateData, rejectedData) {
-                                      return SizedBox(
-                                        height: constraints.maxHeight,
-                                        child: _KanbanTaskList(
-                                          key: widget.taskListKey,
-                                          status: widget.status,
-                                          tasks: widget.tasks,
-                                          draggingTaskId: widget.draggingTaskId,
-                                          dropIndex: widget.dropIndex,
-                                          placeholderHeight:
-                                              widget.placeholderHeight,
-                                          taskCardKey: widget.taskCardKey,
-                                          padding: listPadding,
-                                          onRegisterCardSize:
-                                              widget.onRegisterCardSize,
-                                          onDragStarted: widget.onDragStarted,
-                                          onDragEnd: widget.onDragEnd,
-                                          onArchiveTask: widget.onArchiveTask,
-                                          onOpenTask: widget.onOpenTask,
-                                        ),
-                                      );
-                                    },
+                      return ScrollConfiguration(
+                        behavior: const DdtScrollBehavior(),
+                        child: _KanbanScrollMask(
+                          top: _kKanbanColumnListTopInset.h,
+                          bottom: _kKanbanColumnBottomFadeHeight.h,
+                          child: DragTarget<Task>(
+                          onWillAcceptWithDetails: (_) => true,
+                          onMove: (details) {
+                            _setDragOver(true);
+                            widget.onDropPreview(
+                              widget.status,
+                              widget.onResolveInsertIndex(
+                                widget.status,
+                                details.offset,
                               ),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                    Positioned(
-                      top: 0,
-                      left: 0,
-                      right: 0,
-                      height: _kKanbanColumnTopFadeHeight.h,
-                      child: Padding(
-                        padding: EdgeInsets.only(
-                          left: scrollbarGutter + scrollbarEdge,
-                          right: scrollbarEdge + scrollbarGutter,
+                            );
+                          },
+                          onLeave: (_) {
+                            _setDragOver(false);
+                          },
+                          onAcceptWithDetails: (details) {
+                            _setDragOver(false);
+                            widget.onRegisterDrop(
+                              details.data,
+                              widget.status,
+                              widget.dropIndex ??
+                                  widget.onResolveInsertIndex(
+                                    widget.status,
+                                    details.offset,
+                                  ),
+                            );
+                          },
+                          builder: (context, candidateData, rejectedData) {
+                            return SizedBox(
+                              height: constraints.maxHeight,
+                              child: _KanbanTaskList(
+                                key: widget.taskListKey,
+                                status: widget.status,
+                                tasks: widget.tasks,
+                                draggingTaskId: widget.draggingTaskId,
+                                dropIndex: widget.dropIndex,
+                                placeholderHeight: widget.placeholderHeight,
+                                taskCardKey: widget.taskCardKey,
+                                padding: listPadding,
+                                onRegisterCardSize: widget.onRegisterCardSize,
+                                onDragStarted: widget.onDragStarted,
+                                onDragEnd: widget.onDragEnd,
+                                onArchiveTask: widget.onArchiveTask,
+                                onOpenTask: widget.onOpenTask,
+                              ),
+                            );
+                          },
                         ),
-                        child: Center(
-                          child: _KanbanColumnHeader(
-                            status: widget.status,
-                            taskCount: widget.tasks.length,
-                            onAddTask: widget.onAddTask,
-                          ),
                         ),
-                      ),
-                    ),
-                  ],
+                      );
+                    },
+                  ),
                 ),
-              ),
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: _kKanbanColumnTopFadeHeight.h,
+                  child: Padding(
+                    padding: EdgeInsets.only(
+                      left: scrollbarGutter + scrollbarEdge,
+                      right: scrollbarEdge + scrollbarGutter,
+                    ),
+                    child: Center(
+                      child: _KanbanColumnHeader(
+                        status: widget.status,
+                        taskCount: widget.tasks.length,
+                        onAddTask: widget.onAddTask,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
           Positioned.fill(
@@ -791,9 +816,8 @@ class _KanbanColumnState extends State<_KanbanColumn> {
   }
 }
 
-/// Fades scrolled cards at the viewport edges without painting a color band.
-/// A color gradient over the glass picks up a dark fringe, especially in the
-/// dark theme. Masking alpha leaves the column itself unchanged.
+/// Fades the list at the top and bottom without covering the column frost.
+/// The mask is a sibling painted over that frost, so card alpha still shows it.
 class _KanbanScrollMask extends StatelessWidget {
   const _KanbanScrollMask({
     required this.child,
@@ -891,8 +915,9 @@ class _KanbanColumnHeader extends StatelessWidget {
             borderRadius: DdtTheme.badgeBorderRadius,
             border: Border.all(
               color: isDark
-                  ? Colors.white.withValues(alpha: 0.12)
+                  ? Colors.white.withValues(alpha: 0.18)
                   : DdtTheme.lightBorderSubtle,
+                  width: DdtTheme.borderWidth,
             ),
           ),
           child: Text(

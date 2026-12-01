@@ -94,7 +94,7 @@ class _SkeletonColumn extends StatelessWidget {
           decoration: BoxDecoration(
             color: columnColor,
             borderRadius: DdtTheme.radius,
-            border: Border.all(color: borderColor),
+            border: Border.all(color: borderColor, width: DdtTheme.borderWidth),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -166,8 +166,9 @@ class _SkeletonColumnHeader extends StatelessWidget {
             borderRadius: DdtTheme.badgeBorderRadius,
             border: Border.all(
               color: isDark
-                  ? Colors.white.withValues(alpha: 0.12)
+                  ? Colors.white.withValues(alpha: 0.18)
                   : DdtTheme.lightBorderSubtle,
+                  width: DdtTheme.borderWidth,
             ),
           ),
           child: Text(

@@ -103,7 +103,7 @@ class DdtGlassAppBar extends StatelessWidget implements PreferredSizeWidget {
               if (actions != null) ...[
                 SizedBox(width: DdtTheme.shellSizeOf(context, 14)),
                 Container(
-                  width: 1,
+                  width: DdtTheme.borderWidth,
                   height: DdtTheme.shellSizeOf(context, 18),
                   color: DdtTheme.borderSubtle(context),
                 ),
@@ -399,7 +399,7 @@ class _NotificationTile extends StatelessWidget {
   final AppNotification item;
   final VoidCallback onTap;
 
-  FaIconData get _icon {
+  IconData get _icon {
     switch (item.category) {
       case AppNotificationCategory.newMail:
       case AppNotificationCategory.mailUpdated:
@@ -439,6 +439,7 @@ class _NotificationTile extends StatelessWidget {
                   : DdtTheme.primaryColor.withValues(
                       alpha: isDark ? 0.30 : 0.18,
                     ),
+                    width: DdtTheme.borderWidth,
             ),
           ),
           child: Row(
@@ -574,7 +575,7 @@ class _UserEmailIslandState extends State<_UserEmailIsland> {
                   decoration: BoxDecoration(
                     color: bgColor,
                     borderRadius: DdtTheme.inputControlBorderRadius,
-                    border: Border.all(color: borderColor),
+                    border: Border.all(color: borderColor, width: DdtTheme.borderWidth),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,

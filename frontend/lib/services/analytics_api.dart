@@ -12,6 +12,7 @@ class AnalyticsApi {
   Future<AnalyticsDashboard> query({
     required AnalyticsFilters filters,
     required int tableLimit,
+    String source = 'stp',
     bool refresh = false,
     bool allowStale = false,
   }) async {
@@ -19,6 +20,7 @@ class AnalyticsApi {
       '/api/analytics/query',
       body: {
         ...filters.toQueryJson(),
+        'source': source,
         'table_limit': tableLimit,
         'table_offset': 0,
         'refresh': refresh,

@@ -916,7 +916,7 @@ class _MarkButton extends StatelessWidget {
     required this.onPressed,
   });
 
-  final FaIconData icon;
+  final IconData icon;
   final String label;
   final VoidCallback onPressed;
 
@@ -934,7 +934,7 @@ class _MarkButton extends StatelessWidget {
             padding: EdgeInsets.fromLTRB(4.w, 4.h, 4.w, 4.h),
             child: DdtIcon(
               icon,
-              size: 14 / DdtIcon.visualScale,
+              size: 16,
               color: DdtTheme.sidePanelTextSecondary(context),
             ),
           ),

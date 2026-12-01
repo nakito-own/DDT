@@ -27,7 +27,7 @@ class DdtSidePanelDivider extends StatelessWidget {
     return Padding(
       padding: _padding(context),
       child: Container(
-        width: 1,
+        width: DdtTheme.borderWidth,
         color: color ?? DdtTheme.sidePanelDivider(context),
       ),
     );

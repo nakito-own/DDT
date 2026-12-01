@@ -362,7 +362,7 @@ class _DdtDialogRoute extends StatelessWidget {
           shadowColor: Colors.transparent,
           shape: RoundedRectangleBorder(
             borderRadius: radius,
-            side: BorderSide(color: DdtTheme.borderSubtle(context)),
+            side: BorderSide(color: DdtTheme.borderSubtle(context), width: DdtTheme.borderWidth),
           ),
           clipBehavior: Clip.antiAlias,
           child: child,
@@ -548,7 +548,8 @@ class _DdtDialogButtonState extends State<_DdtDialogButton> {
             : DdtTheme.primaryColor;
         foreground = Colors.white;
         side = BorderSide(
-          color: Colors.white.withValues(alpha: isDark ? 0.14 : 0.18),
+          color: Colors.white.withValues(alpha: isDark ? 0.20 : 0.24),
+          width: DdtTheme.borderWidth,
         );
       case DdtDialogActionKind.danger:
         fill = !enabled
@@ -559,7 +560,7 @@ class _DdtDialogButtonState extends State<_DdtDialogButton> {
             ? const Color(0xFFC44E4E)
             : DdtTheme.dangerColor;
         foreground = Colors.white;
-        side = BorderSide(color: Colors.white.withValues(alpha: 0.14));
+        side = BorderSide(color: Colors.white.withValues(alpha: 0.20), width: DdtTheme.borderWidth);
       case DdtDialogActionKind.neutral:
         final hoverFill = DdtTheme.surfaceSubtle(context);
         // Transparent black lerps through gray and the button flashes.
@@ -569,7 +570,7 @@ class _DdtDialogButtonState extends State<_DdtDialogButton> {
         foreground = enabled
             ? DdtTheme.textPrimary(context)
             : DdtTheme.textMuted(context);
-        side = BorderSide(color: DdtTheme.borderStrong(context));
+        side = BorderSide(color: DdtTheme.borderStrong(context), width: DdtTheme.borderWidth);
     }
 
     return MouseRegion(

@@ -14,6 +14,17 @@ NotificationCategory = Literal[
 ]
 
 
+class CalendarEventNotice(BaseModel):
+    """Событие календаря, которое показывается отдельной карточкой."""
+
+    subject: str = ""
+    agenda: str = ""
+    agenda_type: Literal["html", "text"] = "text"
+    location: str = ""
+    start: datetime | None = None
+    end: datetime | None = None
+
+
 class NotificationPayload(BaseModel):
     id: str
     category: NotificationCategory
@@ -28,6 +39,7 @@ class NotificationPayload(BaseModel):
     focus_at: datetime | None = None
     match_subject: str | None = None
     silent: bool = False
+    calendar_event: CalendarEventNotice | None = None
 
 
 class WsServerMessage(BaseModel):

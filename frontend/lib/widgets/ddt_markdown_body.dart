@@ -134,7 +134,7 @@ class DdtMarkdownBody extends StatelessWidget {
               return {
                 'border': '0',
                 'border-top':
-                    '1px solid ${_cssColor(DdtTheme.sidePanelDivider(context))}',
+                    '0.75px solid ${_cssColor(DdtTheme.sidePanelDivider(context))}',
                 'margin': '0.85em 0',
               };
             default:

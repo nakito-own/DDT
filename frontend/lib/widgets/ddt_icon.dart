@@ -1,11 +1,10 @@
-import 'package:flutter/material.dart';
-import 'package:font_awesome_flutter/font_awesome_flutter.dart';
+import 'package:flutter/widgets.dart';
 
-/// Font Awesome Classic icon (solid). Uses [FaIcon] for correct FA 7 rendering.
+/// Cupertino icon centered in a square slot.
 ///
-/// Unlike Material [Icon], [FaIcon] is not wrapped in a square box, so icons can
-/// look off-center inside toolbars, circles, and checkboxes. [DdtIcon] applies a
-/// slight global scale and centers glyphs in their layout slot.
+/// Every glyph uses the same box for a given [size], so icons that sit next
+/// to each other stay the same size even when their strokes do not fill the
+/// em square equally.
 class DdtIcon extends StatelessWidget {
   const DdtIcon(
     this.icon, {
@@ -16,10 +15,11 @@ class DdtIcon extends StatelessWidget {
     this.fitParent = false,
   });
 
-  /// Slightly smaller than legacy Material/Cupertino icons (visual parity).
-  static const double visualScale = 0.88;
+  /// Glyph scale inside the layout slot. Call sites that divide by this
+  /// constant are asking for the on-screen size, not the slot.
+  static const double visualScale = 0.92;
 
-  final FaIconData icon;
+  final IconData icon;
   final double? size;
   final Color? color;
   final String? semanticLabel;
@@ -35,7 +35,7 @@ class DdtIcon extends StatelessWidget {
   double _glyphSize(BuildContext context) => _layoutSize(context) * visualScale;
 
   Widget _buildGlyph(BuildContext context) {
-    return FaIcon(
+    return Icon(
       icon,
       size: _glyphSize(context),
       color: color,

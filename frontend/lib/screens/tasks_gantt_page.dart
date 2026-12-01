@@ -207,6 +207,8 @@ class _TasksGanttPageState extends State<TasksGanttPage> {
           previous.statusFilters != current.statusFilters ||
           previous.priorityFilter != current.priorityFilter ||
           previous.typeFilter != current.typeFilter ||
+          previous.componentFilters != current.componentFilters ||
+          previous.fieldFilters != current.fieldFilters ||
           previous.authorFilter != current.authorFilter ||
           previous.executorFilter != current.executorFilter ||
           previous.responsibleFilter != current.responsibleFilter ||
@@ -268,7 +270,7 @@ class _GanttChevron extends StatelessWidget {
   });
 
   final String tooltip;
-  final FaIconData icon;
+  final IconData icon;
   final VoidCallback onPressed;
 
   @override
@@ -299,7 +301,7 @@ class _GanttToolbarButton extends StatelessWidget {
   });
 
   final String tooltip;
-  final FaIconData icon;
+  final IconData icon;
   final VoidCallback? onPressed;
 
   @override
@@ -328,8 +330,9 @@ class _GanttToolbarButton extends StatelessWidget {
                   : Colors.white.withValues(alpha: enabled ? 0.78 : 0.45),
               border: Border.all(
                 color: isDark
-                    ? Colors.white.withValues(alpha: 0.12)
+                    ? Colors.white.withValues(alpha: 0.18)
                     : DdtTheme.borderSubtle(context),
+                    width: DdtTheme.borderWidth,
               ),
             ),
             child: DdtIcon(icon, size: 14.sp, color: color, fitParent: true),

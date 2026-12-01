@@ -51,7 +51,7 @@ class _DdtCheckboxState extends State<DdtCheckbox> {
         borderRadius: BorderRadius.circular(5),
         border: Border.all(
           color: widget.value ? activeColor : uncheckedBorder,
-          width: 1.4,
+          width: 1.15,
         ),
         boxShadow: widget.value && isEnabled
             ? [

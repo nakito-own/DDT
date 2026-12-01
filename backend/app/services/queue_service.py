@@ -407,7 +407,8 @@ class QueueService:
                 notify_updated = %s,
                 notify_comment = %s,
                 notify_deleted = %s,
-                deadline_reminder_hours = %s
+                deadline_reminder_hours = %s,
+                fixed_status_panels = %s
             WHERE id = %s
             """,
             (
@@ -418,6 +419,7 @@ class QueueService:
                 int(payload.notify_comment),
                 int(payload.notify_deleted),
                 payload.deadline_reminder_hours,
+                int(payload.fixed_status_panels),
                 queue_id,
             ),
         )
@@ -814,6 +816,7 @@ class QueueService:
             "notify_comment": bool(queue["notify_comment"]),
             "notify_deleted": bool(queue["notify_deleted"]),
             "deadline_reminder_hours": queue["deadline_reminder_hours"],
+            "fixed_status_panels": bool(queue.get("fixed_status_panels")),
             "statuses": statuses,
             "types": types,
             "fields": fields,

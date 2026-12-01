@@ -44,6 +44,7 @@ final class TasksState extends Equatable {
     this.taskTypes = const [],
     this.queueFields = const [],
     this.queueComponents = const [],
+    this.fixedStatusPanels = false,
     this.isLoading = false,
     this.errorMessage,
     this.viewMode = TasksViewMode.list,
@@ -68,6 +69,10 @@ final class TasksState extends Equatable {
   final List<TaskType> taskTypes;
   final List<QueueField> queueFields;
   final List<QueueComponent> queueComponents;
+
+  /// Колонки канбана фиксированной ширины: на экране видны три, остальные
+  /// уходят в горизонтальный скролл.
+  final bool fixedStatusPanels;
   final bool isLoading;
   final String? errorMessage;
   final TasksViewMode viewMode;
@@ -212,6 +217,7 @@ final class TasksState extends Equatable {
     List<TaskType>? taskTypes,
     List<QueueField>? queueFields,
     List<QueueComponent>? queueComponents,
+    bool? fixedStatusPanels,
     bool? isLoading,
     String? Function()? errorMessage,
     TasksViewMode? viewMode,
@@ -236,6 +242,7 @@ final class TasksState extends Equatable {
       taskTypes: taskTypes ?? this.taskTypes,
       queueFields: queueFields ?? this.queueFields,
       queueComponents: queueComponents ?? this.queueComponents,
+      fixedStatusPanels: fixedStatusPanels ?? this.fixedStatusPanels,
       isLoading: isLoading ?? this.isLoading,
       errorMessage: errorMessage != null ? errorMessage() : this.errorMessage,
       viewMode: viewMode ?? this.viewMode,
@@ -271,6 +278,7 @@ final class TasksState extends Equatable {
     taskTypes,
     queueFields,
     queueComponents,
+    fixedStatusPanels,
     isLoading,
     errorMessage,
     viewMode,

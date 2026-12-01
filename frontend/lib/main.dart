@@ -26,6 +26,7 @@ import 'theme/ddt_theme.dart';
 import 'theme/ddt_typography.dart';
 import 'utils/ddt_date_time_picker.dart';
 import 'utils/ddt_toast.dart';
+import 'widgets/calendar_event_notice.dart';
 
 const _themeStorageBox = 'ddt_storage';
 
@@ -271,6 +272,7 @@ class _DdtAppState extends State<DdtApp> {
                       ),
                       if (ddtSnowEnabled && themeState.snowEnabled)
                         const IgnorePointer(child: DdtSnowLayer(back: false)),
+                      const CalendarEventNoticeStack(),
                     ],
                   );
                 },
