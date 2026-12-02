@@ -102,10 +102,6 @@ class _EwsLoginScreenState extends State<EwsLoginScreen> {
                     context: context,
                     padding: EdgeInsets.all(28.w),
                     blurSigma: 8,
-                    backgroundOpacity:
-                        Theme.of(context).brightness == Brightness.dark
-                        ? 0.48
-                        : 0.38,
                     child: AutofillGroup(
                       child: Column(
                         mainAxisSize: MainAxisSize.min,

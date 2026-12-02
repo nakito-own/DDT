@@ -188,7 +188,20 @@ final class MailArchiveRequested extends MailEvent {
 
 // ─── Вложения ─────────────────────────────────────────────────────────────────
 
-/// Скачать вложение текущего письма.
+/// Зафиксировать ответ на приглашение в открытом письме.
+final class MailMeetingResponseRecorded extends MailEvent {
+  const MailMeetingResponseRecorded({
+    required this.messageId,
+    required this.responseType,
+  });
+
+  final String messageId;
+  final String responseType;
+
+  @override
+  List<Object?> get props => [messageId, responseType];
+}
+
 final class MailAttachmentDownloadRequested extends MailEvent {
   const MailAttachmentDownloadRequested({
     required this.messageId,

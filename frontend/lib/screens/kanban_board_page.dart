@@ -623,8 +623,8 @@ class _KanbanColumnState extends State<_KanbanColumn> {
   Color _resolveColumnColor(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final baseTrack = isDark
-        ? DdtTheme.darkSurface.withValues(alpha: 0.38)
-        : Colors.white.withValues(alpha: 0.40);
+        ? DdtTheme.darkSurface.withValues(alpha: DdtTheme.cardTintOpacityDark)
+        : Colors.white.withValues(alpha: DdtTheme.cardTintOpacityLight);
     return Color.alphaBlend(
       _statusColor.withValues(alpha: isDark ? 0.06 : 0.04),
       baseTrack,

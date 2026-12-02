@@ -659,12 +659,11 @@ class AnalyticsPanel extends StatelessWidget {
   final bool skeleton;
 
   Widget _panel(BuildContext context, {required bool forMeasure}) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     return DdtTheme.glass(
       context: context,
       padding: EdgeInsets.all(16.w),
       blurSigma: 20,
-      backgroundOpacity: isDark ? 0.36 : 0.40,
+      backgroundOpacity: DdtTheme.cardTintOpacity(context),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final expand = expandChild && constraints.maxHeight.isFinite;
@@ -881,12 +880,11 @@ class AnalyticsKpiCard extends StatelessWidget {
   final bool skeleton;
 
   Widget _card(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     return DdtTheme.glass(
       context: context,
       padding: EdgeInsets.fromLTRB(14.w, 14.h, 14.w, 12.h),
       blurSigma: 20,
-      backgroundOpacity: isDark ? 0.36 : 0.40,
+      backgroundOpacity: DdtTheme.cardTintOpacity(context),
       child: Row(
         children: [
           Container(

@@ -73,8 +73,8 @@ class _SkeletonColumn extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final statusColor = statusColumnColor(status);
     final baseTrack = isDark
-        ? DdtTheme.darkSurface.withValues(alpha: 0.62)
-        : Colors.white.withValues(alpha: 0.62);
+        ? DdtTheme.darkSurface.withValues(alpha: DdtTheme.cardTintOpacityDark)
+        : Colors.white.withValues(alpha: DdtTheme.cardTintOpacityLight);
     final columnColor = Color.alphaBlend(
       statusColor.withValues(alpha: isDark ? 0.06 : 0.04),
       baseTrack,

@@ -393,7 +393,7 @@ class _CalendarEventTooltipState extends State<CalendarEventTooltip> {
           html: _event.body,
         );
         final place = locationWithoutLinks(_event.location);
-        final when = _whenLabel(_event);
+        final when = calendarEventWhenLabel(_event);
         final requiredAttendees = [
           for (final attendee in _event.attendees)
             if (!attendee.optional) attendee,
@@ -558,14 +558,16 @@ class _CalendarEventTooltipState extends State<CalendarEventTooltip> {
                             Flexible(
                               child: Align(
                                 alignment: Alignment.centerLeft,
-                                child: _ResponseStatusBadge(event: _event),
+                                child: CalendarResponseStatusBadge(
+                                  event: _event,
+                                ),
                               ),
                             )
                           else
                             const Spacer(),
                           if (canRespond) ...[
                             if (showStatus) SizedBox(width: 8.w),
-                            _ResponseActions(
+                            CalendarResponseActions(
                               isLoading:
                                   state.isResponding || _pendingAction != null,
                               pending: _pendingAction,
@@ -610,7 +612,7 @@ const _months = [
   'декабря',
 ];
 
-String? _whenLabel(CalendarEvent event) {
+String? calendarEventWhenLabel(CalendarEvent event) {
   final start = event.start?.toLocal();
   if (start == null) return null;
   final end = event.end?.toLocal();
@@ -692,7 +694,7 @@ class _MoreAttendeesButton extends StatelessWidget {
               color: isDark
                   ? Colors.white.withValues(alpha: 0.16)
                   : DdtTheme.lightBorderSubtle.withValues(alpha: 0.9),
-                  width: DdtTheme.borderWidth,
+              width: DdtTheme.borderWidth,
             ),
           ),
           child: Text(
@@ -737,15 +739,15 @@ class _PlaceValue extends StatelessWidget {
           ),
         if (link != null) ...[
           if (name.isNotEmpty) SizedBox(width: 8.w),
-          _JoinButton(link: link!),
+          CalendarMeetingJoinButton(link: link!),
         ],
       ],
     );
   }
 }
 
-class _JoinButton extends StatelessWidget {
-  const _JoinButton({required this.link});
+class CalendarMeetingJoinButton extends StatelessWidget {
+  const CalendarMeetingJoinButton({super.key, required this.link});
 
   final CalendarMeetingLink link;
 
@@ -922,19 +924,62 @@ Color _glassForeground(BuildContext context, Color color) {
       .toColor();
 }
 
-class _ResponseStatusBadge extends StatelessWidget {
-  const _ResponseStatusBadge({required this.event});
+/// Насыщенный цвет иконки и подписи поверх прозрачной заливки.
+Color _contrastForeground(BuildContext context, Color color) {
+  final hsl = HSLColor.fromColor(color);
+  final dark = Theme.of(context).brightness == Brightness.dark;
+  if (hsl.saturation < 0.18) {
+    return hsl.withLightness(dark ? 0.92 : 0.24).toColor();
+  }
+  if (dark) {
+    return hsl
+        .withLightness(math.max(hsl.lightness, 0.84))
+        .withSaturation(math.max(hsl.saturation, 0.78))
+        .toColor();
+  }
+  return hsl
+      .withLightness(math.min(hsl.lightness, 0.34))
+      .withSaturation(math.max(hsl.saturation, 0.78))
+      .toColor();
+}
+
+/// Ещё более тёмный или светлый цвет для плашки статуса.
+Color _statusForeground(BuildContext context, Color color) {
+  final hsl = HSLColor.fromColor(color);
+  final dark = Theme.of(context).brightness == Brightness.dark;
+  if (hsl.saturation < 0.18) {
+    return hsl.withLightness(dark ? 0.97 : 0.14).toColor();
+  }
+  if (dark) {
+    return hsl
+        .withLightness(0.94)
+        .withSaturation(math.max(hsl.saturation, 0.92))
+        .toColor();
+  }
+  return hsl
+      .withLightness(0.24)
+      .withSaturation(math.max(hsl.saturation, 0.92))
+      .toColor();
+}
+
+class CalendarResponseStatusBadge extends StatelessWidget {
+  const CalendarResponseStatusBadge({
+    super.key,
+    required this.event,
+    this.label,
+  });
 
   final CalendarEvent event;
+  final String? label;
 
   @override
   Widget build(BuildContext context) {
-    final pending = event.needsResponse;
-    final declined = event.isDeclined;
+    final pending = label == null && event.needsResponse;
+    final declined = label != null || event.isDeclined;
     final color = pending
         ? DdtTheme.primaryColor
         : (declined ? DdtTheme.textMuted(context) : DdtTheme.successColor);
-    final foreground = _glassForeground(context, color);
+    final foreground = _statusForeground(context, color);
     final icon = pending
         ? DdtIcons.clock
         : (declined ? DdtIcons.closeCircle : DdtIcons.checkCircle);
@@ -942,6 +987,7 @@ class _ResponseStatusBadge extends StatelessWidget {
     return _FrostedGlass(
       color: color,
       borderRadius: 8.r,
+      showBorder: false,
       child: Padding(
         padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 6.h),
         child: Row(
@@ -950,7 +996,7 @@ class _ResponseStatusBadge extends StatelessWidget {
             DdtIcon(icon, size: 13.sp, color: foreground),
             SizedBox(width: 6.w),
             Text(
-              event.responseLabel,
+              label ?? event.responseLabel,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: DdtTheme.style(
@@ -1047,56 +1093,75 @@ class _CalendarValue extends StatelessWidget {
   }
 }
 
-class _ResponseActions extends StatelessWidget {
-  const _ResponseActions({
+class CalendarResponseActions extends StatelessWidget {
+  const CalendarResponseActions({
+    super.key,
     required this.isLoading,
     required this.pending,
     required this.onRespond,
+    this.labeled = false,
   });
 
   final bool isLoading;
   final CalendarEventResponseAction? pending;
   final ValueChanged<CalendarEventResponseAction> onRespond;
 
+  /// Письмо-приглашение показывает подписи. Тултип остаётся из одних иконок.
+  final bool labeled;
+
   @override
   Widget build(BuildContext context) {
     final gray = Theme.of(context).brightness == Brightness.dark
         ? const Color(0xFFB7C0CE)
         : const Color(0xFF6B7280);
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        _RsvpIconButton(
-          icon: DdtIcons.check,
-          color: DdtTheme.successColor,
-          tooltip: 'Принять',
-          busy: isLoading && pending == CalendarEventResponseAction.accept,
-          onTap: isLoading
-              ? null
-              : () => onRespond(CalendarEventResponseAction.accept),
-        ),
-        SizedBox(width: 6.w),
-        _RsvpIconButton(
-          icon: DdtIcons.close,
-          color: DdtTheme.dangerColor,
-          tooltip: 'Отклонить',
-          busy: isLoading && pending == CalendarEventResponseAction.decline,
-          onTap: isLoading
-              ? null
-              : () => onRespond(CalendarEventResponseAction.decline),
-        ),
-        SizedBox(width: 6.w),
-        _RsvpIconButton(
-          icon: DdtIcons.question,
-          color: gray,
-          tooltip: 'Предварительно',
-          busy: isLoading && pending == CalendarEventResponseAction.tentative,
-          onTap: isLoading
-              ? null
-              : () => onRespond(CalendarEventResponseAction.tentative),
-        ),
-      ],
+    final buttons = [
+      _RsvpIconButton(
+        icon: DdtIcons.check,
+        color: DdtTheme.successColor,
+        tooltip: 'Принять',
+        label: labeled ? 'Принять' : null,
+        busy: isLoading && pending == CalendarEventResponseAction.accept,
+        onTap: isLoading
+            ? null
+            : () => onRespond(CalendarEventResponseAction.accept),
+      ),
+      _RsvpIconButton(
+        icon: DdtIcons.close,
+        color: DdtTheme.dangerColor,
+        tooltip: 'Отклонить',
+        label: labeled ? 'Отклонить' : null,
+        busy: isLoading && pending == CalendarEventResponseAction.decline,
+        onTap: isLoading
+            ? null
+            : () => onRespond(CalendarEventResponseAction.decline),
+      ),
+      _RsvpIconButton(
+        icon: DdtIcons.question,
+        color: gray,
+        tooltip: labeled ? 'Под вопросом' : 'Предварительно',
+        label: labeled ? 'Под вопросом' : null,
+        busy: isLoading && pending == CalendarEventResponseAction.tentative,
+        onTap: isLoading
+            ? null
+            : () => onRespond(CalendarEventResponseAction.tentative),
+      ),
+    ];
+    if (!labeled) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          for (var i = 0; i < buttons.length; i++) ...[
+            if (i > 0) SizedBox(width: 6.w),
+            buttons[i],
+          ],
+        ],
+      );
+    }
+    return Wrap(
+      spacing: 8.w,
+      runSpacing: 8.h,
+      children: buttons,
     );
   }
 }
@@ -1108,47 +1173,123 @@ class _RsvpIconButton extends StatelessWidget {
     required this.tooltip,
     required this.busy,
     required this.onTap,
+    this.label,
   });
 
   final IconData icon;
   final Color color;
   final String tooltip;
+  final String? label;
   final bool busy;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final size = 36.w;
-    final foreground = _glassForeground(context, color);
-    return Tooltip(
-      message: tooltip,
-      child: Opacity(
-        opacity: onTap == null && !busy ? 0.45 : 1,
-        child: _FrostedGlass(
-          color: color,
-          borderRadius: 8.r,
-          onTap: onTap,
-          child: SizedBox(
-            width: size,
-            height: size,
-            child: Center(
-              child: busy
-                  ? SizedBox(
-                      width: 14.w,
-                      height: 14.w,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: foreground,
-                      ),
-                    )
-                  : DdtIcon(
-                      icon,
-                      size: 16.sp,
-                      color: foreground,
-                      fitParent: true,
-                      semanticLabel: tooltip,
-                    ),
+    // Cursor lives outside the hover state. The glass rebuilds on enter, and
+    // a cursor annotation recreated in that same frame is applied only on the
+    // next pointer event — the click.
+    final button = MouseRegion(
+      cursor: onTap == null
+          ? SystemMouseCursors.basic
+          : SystemMouseCursors.click,
+      hitTestBehavior: HitTestBehavior.opaque,
+      child: _RsvpIconButtonBody(
+        icon: icon,
+        color: color,
+        tooltip: tooltip,
+        busy: busy,
+        onTap: onTap,
+        label: label,
+      ),
+    );
+    if (label != null) return button;
+    return Tooltip(message: tooltip, child: button);
+  }
+}
+
+class _RsvpIconButtonBody extends StatefulWidget {
+  const _RsvpIconButtonBody({
+    required this.icon,
+    required this.color,
+    required this.tooltip,
+    required this.busy,
+    required this.onTap,
+    this.label,
+  });
+
+  final IconData icon;
+  final Color color;
+  final String tooltip;
+  final String? label;
+  final bool busy;
+  final VoidCallback? onTap;
+
+  @override
+  State<_RsvpIconButtonBody> createState() => _RsvpIconButtonBodyState();
+}
+
+class _RsvpIconButtonBodyState extends State<_RsvpIconButtonBody> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final labeled = widget.label != null;
+    final size = labeled ? 32.0 : 36.w;
+    final foreground = _contrastForeground(context, widget.color);
+    final iconWidget = widget.busy
+        ? SizedBox(
+            width: labeled ? 16.w : 14.w,
+            height: labeled ? 16.w : 14.w,
+            child: CircularProgressIndicator(strokeWidth: 2, color: foreground),
+          )
+        : DdtIcon(
+            widget.icon,
+            size: labeled ? 15.sp : 16.sp,
+            color: foreground,
+            fitParent: !labeled,
+            semanticLabel: widget.tooltip,
+          );
+    final child = labeled
+        ? Padding(
+            padding: EdgeInsets.symmetric(horizontal: 10.w),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                iconWidget,
+                SizedBox(width: 6.w),
+                Text(
+                  widget.label!,
+                  style: DdtTheme.style(
+                    fontSize: DdtTypography.bodySize,
+                    fontWeight: FontWeight.w400,
+                    height: 1.1,
+                    color: foreground,
+                  ),
+                ),
+              ],
             ),
+          )
+        : Center(child: iconWidget);
+    final enabled = widget.onTap != null || widget.busy;
+    return MouseRegion(
+      onEnter: (_) {
+        if (!_hovered) setState(() => _hovered = true);
+      },
+      onExit: (_) {
+        if (_hovered) setState(() => _hovered = false);
+      },
+      child: Opacity(
+        opacity: enabled ? 1 : 0.45,
+        child: _FrostedGlass(
+          color: widget.color,
+          borderRadius: 8.r,
+          onTap: widget.onTap,
+          emphasized: true,
+          hovered: _hovered && widget.onTap != null,
+          child: SizedBox(
+            height: size,
+            width: labeled ? null : size,
+            child: child,
           ),
         ),
       ),
@@ -1162,49 +1303,66 @@ class _FrostedGlass extends StatelessWidget {
     required this.borderRadius,
     required this.child,
     this.onTap,
+    this.emphasized = false,
+    this.hovered = false,
+    this.showBorder = true,
   });
 
   final Color color;
   final double borderRadius;
   final Widget child;
   final VoidCallback? onTap;
+  final bool emphasized;
+  final bool hovered;
+  final bool showBorder;
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final radius = BorderRadius.circular(borderRadius);
     final surface = isDark ? DdtTheme.darkSurface : DdtTheme.lightSurface;
-    final fill = isDark
-        ? Color.alphaBlend(
-            color.withValues(alpha: 0.22),
-            surface.withValues(alpha: 0.94),
-          )
-        : Color.alphaBlend(
-            color.withValues(alpha: 0.4),
-            surface.withValues(alpha: 0.68),
-          );
-    final edge = isDark
-        ? color.withValues(alpha: 0.42)
-        : Color.alphaBlend(
-            Colors.white.withValues(alpha: 0.7),
-            color.withValues(alpha: 0.9),
-          );
+    final tint = emphasized
+        ? (hovered ? (isDark ? 0.34 : 0.28) : (isDark ? 0.16 : 0.12))
+        : (isDark ? 0.22 : 0.4);
+    final fill = Color.alphaBlend(
+      color.withValues(alpha: tint),
+      surface.withValues(alpha: isDark ? 0.72 : (emphasized ? 0.38 : 0.68)),
+    );
+    final edge = emphasized
+        ? color.withValues(alpha: hovered ? 1 : (isDark ? 0.9 : 0.85))
+        : (isDark
+              ? color.withValues(alpha: 0.42)
+              : Color.alphaBlend(
+                  Colors.white.withValues(alpha: 0.7),
+                  color.withValues(alpha: 0.9),
+                ));
     return ClipRRect(
       borderRadius: radius,
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 11, sigmaY: 11),
-        child: DecoratedBox(
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          curve: Curves.easeOut,
           decoration: BoxDecoration(
             color: fill,
             borderRadius: radius,
-            border: Border.all(color: edge.withValues(alpha: 0.8), width: DdtTheme.borderWidth),
+            border: showBorder
+                ? Border.all(
+                    color: emphasized ? edge : edge.withValues(alpha: 0.8),
+                    width: emphasized ? 1.25 : DdtTheme.borderWidth,
+                  )
+                : null,
           ),
           child: Material(
             type: MaterialType.transparency,
             child: InkWell(
               onTap: onTap,
-              splashColor: color.withValues(alpha: 0.16),
-              highlightColor: color.withValues(alpha: 0.08),
+              // The click cursor is owned by the button outside this blur.
+              // An InkWell cursor inside BackdropFilter is what the pointer
+              // hits, and that annotation is not applied until a press.
+              mouseCursor: MouseCursor.defer,
+              splashColor: color.withValues(alpha: emphasized ? 0.28 : 0.16),
+              highlightColor: color.withValues(alpha: emphasized ? 0.16 : 0.08),
               borderRadius: radius,
               child: child,
             ),

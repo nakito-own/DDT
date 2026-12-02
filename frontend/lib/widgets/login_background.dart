@@ -1,7 +1,10 @@
+import 'dart:async';
+import 'dart:ui' as ui;
 import 'dart:ui';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import '../config/login_background_config.dart';
 import '../theme/ddt_theme.dart';
@@ -103,9 +106,253 @@ class _LoginBackgroundState extends State<LoginBackground> {
       children: [
         if (showWebPhoto) const WebBackgroundSurface(),
         if (showFlutterPhoto)
-          _BlurredBackground(sigma: sigma, scale: scale, child: photo),
+          _SettledBlur(
+            sigma: sigma,
+            scale: scale,
+            provider: _photoProvider(
+              networkUrl: networkUrl,
+              failed: failed,
+              assetPath: assetPath,
+            ),
+            child: photo,
+          ),
         ColoredBox(color: overlay),
       ],
+    );
+  }
+}
+
+ImageProvider? _photoProvider({
+  required String? networkUrl,
+  required bool failed,
+  required String assetPath,
+}) {
+  if (networkUrl != null && !failed) return NetworkImage(networkUrl);
+  if (assetPath.isNotEmpty) return AssetImage(assetPath);
+  return null;
+}
+
+/// Размытие фона статичное. После первого кадра оно хранится картинкой,
+/// чтобы анимации не прогоняли фильтр по всему окну заново.
+class _SettledBlur extends StatefulWidget {
+  const _SettledBlur({
+    required this.sigma,
+    required this.scale,
+    required this.provider,
+    required this.child,
+  });
+
+  final double sigma;
+  final double scale;
+  final ImageProvider? provider;
+  final Widget child;
+
+  @override
+  State<_SettledBlur> createState() => _SettledBlurState();
+}
+
+class _SettledBlurState extends State<_SettledBlur> {
+  final GlobalKey _boundaryKey = GlobalKey();
+  ui.Image? _frozen;
+  Size? _frozenSize;
+  double? _frozenDpr;
+  double? _frozenSigma;
+  double? _frozenScale;
+  ImageProvider? _boundProvider;
+  ImageStream? _stream;
+  late final ImageStreamListener _imageListener = ImageStreamListener(
+    _onImage,
+    onError: _onImageError,
+  );
+  ImageInfo? _keptFrame;
+  bool _sourceReady = false;
+  bool _capturing = false;
+  bool _captureQueued = false;
+  Timer? _debounce;
+  int _token = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _sourceReady = widget.provider == null;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _bind(widget.provider);
+  }
+
+  @override
+  void didUpdateWidget(_SettledBlur oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.provider == widget.provider) return;
+    _sourceReady = widget.provider == null;
+    _keptFrame?.dispose();
+    _keptFrame = null;
+    _debounce?.cancel();
+    _captureQueued = false;
+    _capturing = false;
+    _releaseFrozen();
+    _bind(widget.provider);
+  }
+
+  void _bind(ImageProvider? provider) {
+    if (provider == _boundProvider && _stream != null) return;
+    if (provider == null && _boundProvider == null) return;
+    _stream?.removeListener(_imageListener);
+    _stream = null;
+    _boundProvider = provider;
+    if (provider == null) return;
+    _stream = provider.resolve(createLocalImageConfiguration(context));
+    _stream!.addListener(_imageListener);
+  }
+
+  void _onImage(ImageInfo info, bool synchronousCall) {
+    final previous = _keptFrame;
+    _keptFrame = info;
+    previous?.dispose();
+    if (_sourceReady) return;
+    _sourceReady = true;
+    _requestCapture(urgent: true);
+  }
+
+  void _onImageError(Object error, StackTrace? stackTrace) {
+    if (_sourceReady) return;
+    _sourceReady = true;
+    _requestCapture(urgent: true);
+  }
+
+  bool _matches(Size size, double dpr) {
+    return _frozen != null &&
+        _frozenSize == size &&
+        _frozenDpr == dpr &&
+        _frozenSigma == widget.sigma &&
+        _frozenScale == widget.scale;
+  }
+
+  bool get _urgent {
+    return _frozen == null ||
+        _frozenSigma != widget.sigma ||
+        _frozenScale != widget.scale;
+  }
+
+  void _requestCapture({required bool urgent}) {
+    if (!mounted || !_sourceReady || _capturing) return;
+    _captureQueued = true;
+    _debounce?.cancel();
+    _debounce = Timer(
+      urgent ? Duration.zero : const Duration(milliseconds: 160),
+      () {
+        if (!mounted || !_sourceReady || _capturing) return;
+        setState(() => _capturing = true);
+        WidgetsBinding.instance.addPostFrameCallback((_) => _capture());
+      },
+    );
+  }
+
+  Future<void> _capture() async {
+    final token = ++_token;
+    final boundary =
+        _boundaryKey.currentContext?.findRenderObject()
+            as RenderRepaintBoundary?;
+    if (!mounted ||
+        boundary == null ||
+        !boundary.hasSize ||
+        boundary.size.isEmpty) {
+      if (mounted) {
+        setState(() {
+          _capturing = false;
+          _captureQueued = false;
+        });
+      }
+      return;
+    }
+    if (boundary.debugNeedsPaint) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _capture());
+      return;
+    }
+    try {
+      final dpr = MediaQuery.devicePixelRatioOf(context);
+      final image = await boundary.toImage(pixelRatio: dpr);
+      if (!mounted || token != _token) {
+        image.dispose();
+        return;
+      }
+      final previous = _frozen;
+      setState(() {
+        _frozen = image;
+        _frozenSize = boundary.size;
+        _frozenDpr = dpr;
+        _frozenSigma = widget.sigma;
+        _frozenScale = widget.scale;
+        _capturing = false;
+        _captureQueued = false;
+      });
+      previous?.dispose();
+    } catch (_) {
+      if (!mounted || token != _token) return;
+      setState(() {
+        _capturing = false;
+        _captureQueued = false;
+      });
+    }
+  }
+
+  void _releaseFrozen() {
+    _token++;
+    _frozen?.dispose();
+    _frozen = null;
+    _frozenSize = null;
+    _frozenDpr = null;
+    _frozenSigma = null;
+    _frozenScale = null;
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _stream?.removeListener(_imageListener);
+    _keptFrame?.dispose();
+    _frozen?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final size = constraints.biggest;
+        final dpr = MediaQuery.devicePixelRatioOf(context);
+        final ready = _matches(size, dpr) && !_capturing;
+        final showLive = !ready && (_frozen == null || _capturing || _urgent);
+        if (!ready && !_capturing && !_captureQueued && _sourceReady && size.isFinite) {
+          _captureQueued = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            _requestCapture(urgent: _urgent);
+          });
+        }
+        if (!showLive && _frozen != null) {
+          return RepaintBoundary(
+            child: RawImage(
+              image: _frozen,
+              width: size.width,
+              height: size.height,
+              fit: BoxFit.fill,
+              filterQuality: ready ? FilterQuality.none : FilterQuality.low,
+            ),
+          );
+        }
+        return RepaintBoundary(
+          key: _boundaryKey,
+          child: _BlurredBackground(
+            sigma: widget.sigma,
+            scale: widget.scale,
+            child: widget.child,
+          ),
+        );
+      },
     );
   }
 }

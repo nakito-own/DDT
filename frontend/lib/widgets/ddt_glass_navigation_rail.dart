@@ -1,9 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../blocs/calendar/calendar_bloc.dart';
+import '../blocs/mail/mail_bloc.dart';
+import '../blocs/tasks/tasks_bloc.dart';
 import '../models/app_section.dart';
 import '../theme/ddt_theme.dart';
+import '../utils/section_attention.dart';
 import '../widgets/ddt_icon.dart';
 
 class DdtGlassNavigationRail extends StatelessWidget {
@@ -30,11 +35,28 @@ class DdtGlassNavigationRail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final tasksAttention = context.select<TasksBloc, bool>(
+      (bloc) => tasksSectionNeedsAttention(bloc.state),
+    );
+    final mailAttention = context.select<MailBloc, bool>(
+      (bloc) => mailSectionNeedsAttention(bloc.state),
+    );
+    final calendarAttention = context.select<CalendarBloc, bool>(
+      (bloc) => calendarSectionNeedsAttention(bloc.state),
+    );
+
+    bool showAttention(AppSection section) {
+      return switch (section) {
+        AppSection.tasks => tasksAttention,
+        AppSection.mail => mailAttention,
+        AppSection.calendar => calendarAttention,
+        _ => false,
+      };
+    }
 
     return RepaintBoundary(
-      child: DdtTheme.glass(
+      child: DdtTheme.shellAppBarGlass(
         context: context,
-        showBorder: true,
         width: DdtTheme.shellSizeOf(context, railWidth),
         height: double.infinity,
         padding: EdgeInsets.fromLTRB(
@@ -51,6 +73,7 @@ class DdtGlassNavigationRail extends StatelessWidget {
                 section: _primarySections[i],
                 isSelected: _primarySections[i] == selectedSection,
                 isDark: isDark,
+                showAttention: showAttention(_primarySections[i]),
                 onTap: () => onSectionSelected(_primarySections[i]),
               ),
               if (i < _primarySections.length - 1)
@@ -69,6 +92,7 @@ class DdtGlassNavigationRail extends StatelessWidget {
               section: AppSection.settings,
               isSelected: selectedSection == AppSection.settings,
               isDark: isDark,
+              showAttention: false,
               onTap: () => onSectionSelected(AppSection.settings),
             ),
           ],
@@ -83,12 +107,14 @@ class _NavigationRailItem extends StatefulWidget {
     required this.section,
     required this.isSelected,
     required this.isDark,
+    required this.showAttention,
     required this.onTap,
   });
 
   final AppSection section;
   final bool isSelected;
   final bool isDark;
+  final bool showAttention;
   final VoidCallback onTap;
 
   @override
@@ -252,11 +278,27 @@ class _NavigationRailItemState extends State<_NavigationRailItem>
                   builder: (context, color, _) {
                     final resolvedColor = color ?? foregroundColor;
 
+                    final iconSize = DdtTheme.shellSizeOf(context, 18);
                     return Center(
-                      child: DdtIcon(
-                        widget.section.icon,
-                        color: resolvedColor,
-                        size: DdtTheme.shellSizeOf(context, 18),
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          DdtIcon(
+                            widget.section.icon,
+                            color: resolvedColor,
+                            size: iconSize,
+                          ),
+                          if (widget.showAttention)
+                            Positioned(
+                              top: -DdtTheme.shellSizeOf(context, 2),
+                              right: -DdtTheme.shellSizeOf(context, 3),
+                              child: _AttentionDot(
+                                ringColor: widget.isDark
+                                    ? const Color(0xFF1C1E24)
+                                    : Colors.white,
+                              ),
+                            ),
+                        ],
                       ),
                     );
                   },
@@ -279,6 +321,26 @@ class _NavigationRailItemState extends State<_NavigationRailItem>
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _AttentionDot extends StatelessWidget {
+  const _AttentionDot({required this.ringColor});
+
+  final Color ringColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final diameter = DdtTheme.shellSizeOf(context, 7);
+    return Container(
+      width: diameter,
+      height: diameter,
+      decoration: BoxDecoration(
+        color: DdtTheme.dangerColor,
+        shape: BoxShape.circle,
+        border: Border.all(color: ringColor, width: DdtTheme.borderWidth),
       ),
     );
   }

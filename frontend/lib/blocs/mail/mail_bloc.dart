@@ -29,6 +29,7 @@ class MailBloc extends Bloc<MailEvent, MailState> {
     on<MailBulkMarkReadRequested>(_onBulkMarkReadRequested);
     on<MailArchiveRequested>(_onArchiveRequested);
     on<MailAttachmentDownloadRequested>(_onAttachmentDownloadRequested);
+    on<MailMeetingResponseRecorded>(_onMeetingResponseRecorded);
   }
 
   static const _pageSize = 50;
@@ -297,7 +298,20 @@ class MailBloc extends Bloc<MailEvent, MailState> {
       ),
       MailQuickAction.delete => _removeMessage(previous, message.id),
     };
-    emit(state.copyWith(messages: next, archiveErrorMessage: () => null));
+    final unreadDelta = switch (event.action) {
+      MailQuickAction.unread => message.isRead ? 1 : 0,
+      MailQuickAction.delete => -_unreadPieces(message),
+      _ => 0,
+    };
+    emit(
+      state.copyWith(
+        messages: next,
+        archiveErrorMessage: () => null,
+        folders: unreadDelta == 0
+            ? null
+            : () => _foldersAfterUnreadDelta(message.folderId, unreadDelta),
+      ),
+    );
     try {
       final folderId = message.folderId.isEmpty
           ? state.selectedFolderId
@@ -496,6 +510,9 @@ class MailBloc extends Bloc<MailEvent, MailState> {
       state.copyWith(
         selectedMessage: () => selected,
         messages: updatedMessages,
+        folders: wasUnread
+            ? () => _foldersAfterUnreadDelta(cached.folderId, -1)
+            : null,
       ),
     );
 
@@ -514,6 +531,7 @@ class MailBloc extends Bloc<MailEvent, MailState> {
         cached.id,
         markRead: wasUnread,
         folderId: cached.folderId,
+        includeMeeting: _expectsMeetingInvite(cached),
       );
       if (sessionGeneration != _sessionGeneration) return;
       final merged = _mergeDetail(updatedMessages, detail);
@@ -632,8 +650,21 @@ class MailBloc extends Bloc<MailEvent, MailState> {
       return m;
     }).toList();
 
+    var newlyRead = 0;
+    for (final message in state.messages) {
+      if (ids.contains(message.id) && !message.isRead) newlyRead++;
+    }
     emit(
-      state.copyWith(messages: updatedMessages, selectedMessageIds: const {}),
+      state.copyWith(
+        messages: updatedMessages,
+        selectedMessageIds: const {},
+        folders: newlyRead == 0
+            ? null
+            : () => _foldersAfterUnreadDelta(
+                state.selectedFolderId,
+                -newlyRead,
+              ),
+      ),
     );
 
     // Fire-and-forget: mark read on server
@@ -683,6 +714,12 @@ class MailBloc extends Bloc<MailEvent, MailState> {
         errorMsg = 'Не удалось переместить $n ${_pluralMail(n)}';
       }
 
+      var archivedUnread = 0;
+      for (final message in state.messages) {
+        if (archivedSet.contains(message.id)) {
+          archivedUnread += _unreadPieces(message);
+        }
+      }
       emit(
         state.copyWith(
           isArchiving: false,
@@ -690,6 +727,12 @@ class MailBloc extends Bloc<MailEvent, MailState> {
           selectedMessage: () => updatedSelected,
           selectedMessageIds: updatedSelection,
           archiveErrorMessage: errorMsg != null ? () => errorMsg : () => null,
+          folders: archivedUnread == 0
+              ? null
+              : () => _foldersAfterUnreadDelta(
+                  event.folderId ?? state.selectedFolderId,
+                  -archivedUnread,
+                ),
         ),
       );
     } catch (error) {
@@ -731,7 +774,43 @@ class MailBloc extends Bloc<MailEvent, MailState> {
     }
   }
 
+  void _onMeetingResponseRecorded(
+    MailMeetingResponseRecorded event,
+    Emitter<MailState> emit,
+  ) {
+    MailMessage apply(MailMessage message) {
+      final meeting = message.meeting;
+      if (meeting == null) return message;
+      return message.copyWith(
+        meeting: meeting.copyWith(responseType: event.responseType),
+      );
+    }
+
+    final messages = _mapMessage(state.messages, event.messageId, apply);
+    final selected = state.selectedMessage;
+    final located = selected == null
+        ? null
+        : _findMessageById(messages, selected.id);
+    final nextSelected = selected != null && selected.id == event.messageId
+        ? apply(located ?? selected)
+        : located ?? selected;
+    emit(
+      state.copyWith(messages: messages, selectedMessage: () => nextSelected),
+    );
+  }
+
   // ─── Private helpers ──────────────────────────────────────────────────────
+
+  bool _expectsMeetingInvite(MailMessage message) {
+    if (message.expectsMeetingInvite) return true;
+    for (final parent in state.messages) {
+      final inThread = parent.thread.any((child) => child.id == message.id);
+      if (!inThread) continue;
+      if (parent.expectsMeetingInvite) return true;
+      if (parent.thread.any((child) => child.expectsMeetingInvite)) return true;
+    }
+    return false;
+  }
 
   MailMessage? _findMessageById(List<MailMessage> messages, String id) {
     for (final message in messages) {
@@ -777,6 +856,10 @@ class MailBloc extends Bloc<MailEvent, MailState> {
           ? primary.attachments
           : fallback.attachments,
       detailLoaded: primary.detailLoaded || fallback.detailLoaded,
+      itemClasses: primary.itemClasses.isNotEmpty
+          ? primary.itemClasses
+          : fallback.itemClasses,
+      meeting: primary.meeting ?? fallback.meeting,
     );
   }
 
@@ -819,6 +902,27 @@ class MailBloc extends Bloc<MailEvent, MailState> {
     return previousSelected;
   }
 
+  int _unreadPieces(MailMessage message) {
+    var count = message.isRead ? 0 : 1;
+    for (final child in message.thread) {
+      if (!child.isRead) count++;
+    }
+    return count;
+  }
+
+  MailFolders? _foldersAfterUnreadDelta(String? folderId, int delta) {
+    final folders = state.folders;
+    if (folders == null || delta == 0) return folders;
+    final selected = state.selectedFolderId;
+    final id = (folderId == null || folderId.isEmpty)
+        ? ((selected != null && selected.isNotEmpty)
+              ? selected
+              : folders.inboxFolderId)
+        : folderId;
+    if (id.isEmpty) return folders;
+    return folders.shiftUnread(id, delta);
+  }
+
   List<MailMessage> _setReadLocally(List<MailMessage> messages, String id) {
     return messages.map((m) {
       if (m.id == id && !m.isRead) return m.copyWith(isRead: true);
@@ -844,6 +948,10 @@ class MailBloc extends Bloc<MailEvent, MailState> {
             ? detail.attachments
             : m.attachments,
         detailLoaded: true,
+        itemClasses: detail.itemClasses.isNotEmpty
+            ? detail.itemClasses
+            : m.itemClasses,
+        meeting: detail.meeting ?? m.meeting,
       );
     }).toList();
   }
@@ -877,6 +985,10 @@ class MailBloc extends Bloc<MailEvent, MailState> {
         isExpanded: existing.isExpanded,
         thread: existing.thread,
         conversationId: freshMsg.conversationId ?? existing.conversationId,
+        itemClasses: freshMsg.itemClasses.isNotEmpty
+            ? freshMsg.itemClasses
+            : existing.itemClasses,
+        meeting: freshMsg.meeting ?? existing.meeting,
       );
     }).toList();
   }

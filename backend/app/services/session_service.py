@@ -366,11 +366,33 @@ class SessionService:
     def token_hashes_for_user(self, user_id: int) -> list[str]:
         now = datetime.utcnow()
         with self._lock:
-            return [
+            found = {
                 token_hash
                 for token_hash, context in self._memory_sessions.items()
                 if context.user_id == user_id and context.expires_at >= now
-            ]
+            }
+        try:
+            with get_db() as conn:
+                with conn.cursor() as cursor:
+                    cursor.execute(
+                        """
+                        SELECT s.token_hash
+                        FROM app_sessions s
+                        JOIN ews_accounts a ON a.id = s.ews_account_id
+                        JOIN users u ON u.email = a.email
+                        WHERE u.id = %s AND s.expires_at >= %s
+                        """,
+                        (user_id, now),
+                    )
+                    rows = cursor.fetchall()
+        except Exception:
+            logger.debug("Session lookup for notifications failed", exc_info=True)
+            rows = []
+        for row in rows:
+            token_hash = row.get("token_hash")
+            if token_hash:
+                found.add(token_hash)
+        return list(found)
 
     def get_session(self, token: str) -> SessionContext | None:
         token_hash = crypto_service.hash_token(token)
