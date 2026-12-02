@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ddt_frontend/models/calendar_meeting_link.dart';
+import 'package:ddt_frontend/models/mail_message.dart';
 import 'package:ddt_frontend/services/owa_client.dart';
 
 void main() {
@@ -165,9 +166,46 @@ void main() {
     expect(message.folderId, 'inbox-id');
     expect(message.isRead, isFalse);
     expect(message.hasAttachments, isTrue);
+    expect(message.meeting, isNull);
   });
 
-  test('conversation maps topic, unread count and item id', () {
+  test('meeting request keeps time, organizer and response', () {
+    final message = mailMessageFromOwaItem({
+      '__type': 'MeetingRequestMessageType:#Exchange',
+      'ItemId': {'Id': 'meet-1'},
+      'ItemClass': 'IPM.Schedule.Meeting.Request',
+      'Subject': 'Показ',
+      'Start': '2026-12-07T10:30:00+03:00',
+      'End': '2026-12-07T11:30:00+03:00',
+      'Location': {'DisplayName': 'Телемост'},
+      'IsOrganizer': false,
+      'IsResponseRequested': true,
+      'IsCancelled': false,
+      'ResponseType': 'NoResponseReceived',
+      'MeetingRequestType': 'NewMeetingRequest',
+      'IntendedFreeBusyStatus': 'Busy',
+      'AssociatedCalendarItemId': {'Id': 'cal-1'},
+      'Organizer': {
+        'Mailbox': {
+          'Name': 'Анастасия Жаркова',
+          'EmailAddress': 'a.zharkova@bright-soft.ru',
+        },
+      },
+    });
+
+    final invite = message.meeting;
+    expect(invite, isNotNull);
+    expect(message.expectsMeetingInvite, isTrue);
+    expect(invite!.kind, MailMeetingKind.request);
+    expect(invite.organizer, 'Анастасия Жаркова');
+    expect(invite.location, 'Телемост');
+    expect(invite.calendarItemId, 'cal-1');
+    expect(invite.canRespond, isTrue);
+    expect(invite.needsResponse, isTrue);
+    expect(invite.toCalendarEvent(id: 'cal-1').responseLabel, 'Ожидает ответа');
+  });
+
+  test('conversation list keeps meeting item class', () {
     final message = mailMessageFromConversation({
       'ConversationId': {'Id': 'conv-1'},
       'ConversationTopic': 'Согласование',
@@ -181,6 +219,7 @@ void main() {
         {'Id': 'latest'},
         {'Id': 'older'},
       ],
+      'ItemClasses': ['IPM.Schedule.Meeting.Request'],
     }, folderId: 'inbox-id');
 
     expect(message.id, 'latest');
@@ -190,6 +229,7 @@ void main() {
     expect(message.isRead, isFalse);
     expect(message.messageCount, 4);
     expect(message.canExpand, isTrue);
+    expect(message.expectsMeetingInvite, isTrue);
   });
 
   test('conversation items flatten nodes and search reads conversations', () {

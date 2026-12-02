@@ -1,7 +1,10 @@
 """Тексты уведомлений. Чистые функции, без Exchange и базы."""
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
+
+CALENDAR_REMINDER_LEAD = timedelta(minutes=10)
+CALENDAR_REMINDER_GRACE = timedelta(minutes=1)
 
 STATUS_LABELS = {
     "todo": "Запланировано",
@@ -86,6 +89,36 @@ def pack_messages(messages: list[str]) -> tuple[str, str]:
     return cleaned[0], ". ".join(cleaned[1:])
 
 
+def reminder_is_due(
+    start: datetime | None,
+    now: datetime,
+    *,
+    lead: timedelta = CALENDAR_REMINDER_LEAD,
+    grace: timedelta = CALENDAR_REMINDER_GRACE,
+) -> bool:
+    """Событие уже в окне «за 10 минут» и ещё не успело заметно начаться."""
+    if start is None:
+        return False
+    start_at = start if start.tzinfo is not None else start.replace(tzinfo=timezone.utc)
+    current = now if now.tzinfo is not None else now.replace(tzinfo=timezone.utc)
+    remaining = start_at - current
+    return -grace <= remaining <= lead
+
+
+def describe_calendar_reminder(
+    subject: str | None,
+    start: datetime | None,
+    zone: ZoneInfo,
+    *,
+    now: datetime | None = None,
+) -> tuple[str, str]:
+    named = quote_name(subject, fallback="без названия")
+    when = format_when(start, zone, now=now)
+    title = f"Скоро начнётся {named}"
+    body = f"Начало в {when}" if when else "До начала не больше 10 минут"
+    return title, body
+
+
 def describe_new_mail(subject: str | None, sender: str | None) -> tuple[str, str]:
     title = f"Новое письмо {quote_name(subject, fallback='без темы')}"
     sender_name = " ".join(str(sender or "").split())
@@ -118,15 +151,23 @@ def describe_calendar_change(
 
     if event_name == "CreatedEvent":
         when = format_when(focus, zone, now=now)
-        title = (
-            f"Событие {named} назначено на {when}"
-            if when
-            else f"Создано событие {named}"
-        )
+        invited = bool((current or {}).get("invited"))
+        if invited:
+            title = f"Вас пригласили на событие {named}"
+        else:
+            title = (
+                f"Событие {named} назначено на {when}"
+                if when
+                else f"Создано событие {named}"
+            )
         location = " ".join(str((current or {}).get("location") or "").split())
+        if invited and when:
+            body = f"{when}. {location}".rstrip(". ").strip() if location else when
+        else:
+            body = location
         return {
             "title": title,
-            "body": location,
+            "body": body,
             "silent": False,
             "focus_at": focus,
             "subject": subject,

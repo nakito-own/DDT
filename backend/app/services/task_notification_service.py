@@ -186,7 +186,7 @@ class TaskNotificationService:
         title: str,
         body: str,
         task: dict,
-    ) -> None:
+    ) -> bool:
         task_key = str(task.get("key") or task.get("task_key") or "")
         space_key = task.get("space_key") or None
         payload = {
@@ -204,16 +204,14 @@ class TaskNotificationService:
         }
         delivered = False
         for token_hash in session_service.token_hashes_for_user(user_id):
-            if not notification_hub.has_connections(token_hash):
-                continue
-            notification_hub.broadcast_json_threadsafe(
+            sent = notification_hub.publish_threadsafe(
                 token_hash,
                 {"event": "notification", "data": payload},
             )
-            delivered = True
+            delivered = delivered or sent
             payload = {**payload, "id": str(uuid.uuid4())}
         if not delivered:
-            logger.debug("No live notification socket for user %s", user_id)
+            logger.debug("No notification session for user %s", user_id)
         return delivered
 
     def _enabled(self, task: dict, flag: str) -> bool:

@@ -120,14 +120,17 @@ class EwsApi {
       body: {'device_name': device.name, 'os_name': device.os},
     );
     if (response.statusCode != 200) {
-      throw Exception(_readError(response) ?? 'Не удалось загрузить устройства');
+      throw Exception(
+        _readError(response) ?? 'Не удалось загрузить устройства',
+      );
     }
     final data = ApiClient.decodeMap(response);
     final sessions = data['sessions'];
     if (sessions is! List) return const [];
     return [
       for (final item in sessions)
-        if (item is Map) AppSessionDevice.fromJson(Map<String, dynamic>.from(item)),
+        if (item is Map)
+          AppSessionDevice.fromJson(Map<String, dynamic>.from(item)),
     ];
   }
 
@@ -262,8 +265,14 @@ class EwsApi {
     String messageId, {
     bool markRead = true,
     String? folderId,
+    bool includeMeeting = false,
   }) {
-    return _owa.fetchMessage(messageId, markRead: markRead, folderId: folderId);
+    return _owa.fetchMessage(
+      messageId,
+      markRead: markRead,
+      folderId: folderId,
+      includeMeeting: includeMeeting,
+    );
   }
 
   Future<void> markMessageRead(String messageId, {String? folderId}) {
@@ -344,6 +353,13 @@ class EwsApi {
     CalendarEventResponseAction action,
   ) {
     return _owa.respondToCalendarEvent(eventId, action);
+  }
+
+  Future<String> respondToMeetingRequest(
+    String messageId,
+    CalendarEventResponseAction action,
+  ) {
+    return _owa.respondToMeetingRequest(messageId, action);
   }
 
   Future<List<CalendarPerson>> searchCalendarPeople(String query) {

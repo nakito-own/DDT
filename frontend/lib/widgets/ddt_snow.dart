@@ -1,5 +1,6 @@
 import 'dart:math' as math;
-import 'dart:ui';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -55,9 +56,23 @@ class _SnowClock extends ChangeNotifier {
 
 class _DdtSnowLayerState extends State<DdtSnowLayer>
     with SingleTickerProviderStateMixin {
-  late final List<_Flake> _flakes = _makeFlakes(widget.back);
+  late List<_Flake> _flakes = _makeFlakes(widget.back);
+  late Float32List _transforms = Float32List(_flakes.length * 4);
   final _clock = _SnowClock();
   Ticker? _ticker;
+  _SnowAtlas? _atlas;
+  double? _atlasDpr;
+  Color? _atlasColor;
+  double? _atlasOpacityScale;
+
+  @override
+  void didUpdateWidget(DdtSnowLayer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.back == widget.back) return;
+    _flakes = _makeFlakes(widget.back);
+    _transforms = Float32List(_flakes.length * 4);
+    _disposeAtlas();
+  }
 
   @override
   void didChangeDependencies() {
@@ -76,25 +91,55 @@ class _DdtSnowLayerState extends State<DdtSnowLayer>
   void dispose() {
     _ticker?.dispose();
     _clock.dispose();
+    _disposeAtlas();
     super.dispose();
+  }
+
+  void _disposeAtlas() {
+    _atlas?.dispose();
+    _atlas = null;
+    _atlasDpr = null;
+    _atlasColor = null;
+    _atlasOpacityScale = null;
+  }
+
+  void _ensureAtlas(double dpr, Color color, double opacityScale) {
+    if (_atlas != null &&
+        _atlasDpr == dpr &&
+        _atlasColor == color &&
+        _atlasOpacityScale == opacityScale) {
+      return;
+    }
+    _disposeAtlas();
+    _atlas = _SnowAtlas.build(
+      flakes: _flakes,
+      blurred: widget.back,
+      dpr: dpr,
+      color: color,
+      opacityScale: opacityScale,
+    );
+    _atlasDpr = dpr;
+    _atlasColor = color;
+    _atlasOpacityScale = opacityScale;
   }
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final paint = CustomPaint(
-      painter: _SnowPainter(
-        clock: _clock,
-        flakes: _flakes,
-        color: isDark ? const Color(0xFFA7B0BE) : Colors.white,
-        opacityScale: isDark ? 0.72 : 2.35,
+    final color = isDark ? const Color(0xFFA7B0BE) : Colors.white;
+    final opacityScale = isDark ? 0.72 : 2.35;
+    _ensureAtlas(MediaQuery.devicePixelRatioOf(context), color, opacityScale);
+    return RepaintBoundary(
+      child: CustomPaint(
+        willChange: true,
+        painter: _SnowPainter(
+          clock: _clock,
+          flakes: _flakes,
+          atlas: _atlas!,
+          transforms: _transforms,
+        ),
+        child: const SizedBox.expand(),
       ),
-      child: const SizedBox.expand(),
-    );
-    if (!widget.back) return paint;
-    return ImageFiltered(
-      imageFilter: ImageFilter.blur(sigmaX: 1.4, sigmaY: 1.4),
-      child: paint,
     );
   }
 }
@@ -186,56 +231,196 @@ Path _buildSnowflake() {
   return path;
 }
 
+/// Радиус геометрии снежинки в единицах пути, с запасом на штрих.
+const double _pathRadius = 1.6;
+
+/// Лишние пиксели спрайта на каждую физическую точку. Тонкий штрих не ломается при повороте.
+const double _spriteSupersample = 2;
+
+/// Тот же радиус, что раньше давал размытие заднего слоя на 1.4.
+const double _backBlurSigma = 1.4;
+
+final Paint _atlasPaint = Paint()..filterQuality = FilterQuality.medium;
+
+/// Снежинки один раз рисуются в атлас. Кадр только подставляет положение и поворот.
+class _SnowAtlas {
+  _SnowAtlas({
+    required this.image,
+    required this.rects,
+    required this.scales,
+    required this.anchorsX,
+    required this.anchorsY,
+  });
+
+  final ui.Image image;
+  final Float32List rects;
+  final Float32List scales;
+  final Float32List anchorsX;
+  final Float32List anchorsY;
+
+  static _SnowAtlas build({
+    required List<_Flake> flakes,
+    required bool blurred,
+    required double dpr,
+    required Color color,
+    required double opacityScale,
+  }) {
+    final count = flakes.length;
+    final rects = Float32List(count * 4);
+    final scales = Float32List(count);
+    final anchorsX = Float32List(count);
+    final anchorsY = Float32List(count);
+    final sides = List<double>.filled(count, 0);
+    final pixelRatio = dpr * _spriteSupersample;
+    final blurPad = blurred ? _backBlurSigma * pixelRatio * 3 : 2.0;
+
+    for (var i = 0; i < count; i++) {
+      final raster = flakes[i].size * pixelRatio;
+      sides[i] = ((_pathRadius * raster) + blurPad) * 2;
+    }
+
+    const gutter = 2.0;
+    const maxRowWidth = 4096.0;
+    var cursorX = 0.0;
+    var cursorY = 0.0;
+    var rowHeight = 0.0;
+    var atlasWidth = 0.0;
+    var atlasHeight = 0.0;
+    final lefts = List<double>.filled(count, 0);
+    final tops = List<double>.filled(count, 0);
+
+    for (var i = 0; i < count; i++) {
+      final side = sides[i];
+      if (cursorX > 0 && cursorX + side > maxRowWidth) {
+        cursorX = 0;
+        cursorY += rowHeight + gutter;
+        rowHeight = 0;
+      }
+      lefts[i] = cursorX;
+      tops[i] = cursorY;
+      cursorX += side + gutter;
+      if (side > rowHeight) rowHeight = side;
+      if (cursorX - gutter > atlasWidth) atlasWidth = cursorX - gutter;
+      final bottom = cursorY + rowHeight;
+      if (bottom > atlasHeight) atlasHeight = bottom;
+    }
+
+    final width = math.max(1, atlasWidth.ceil());
+    final height = math.max(1, atlasHeight.ceil());
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder, Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()));
+    final stroke = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..isAntiAlias = true
+      ..strokeWidth = 0.1;
+
+    for (var i = 0; i < count; i++) {
+      final side = sides[i];
+      final left = lefts[i];
+      final top = tops[i];
+      rects[i * 4] = left;
+      rects[i * 4 + 1] = top;
+      rects[i * 4 + 2] = left + side;
+      rects[i * 4 + 3] = top + side;
+      scales[i] = 1 / pixelRatio;
+      anchorsX[i] = side / 2;
+      anchorsY[i] = side / 2;
+
+      canvas.save();
+      canvas.translate(left + side / 2, top + side / 2);
+      if (blurred) {
+        final sigma = _backBlurSigma * pixelRatio;
+        canvas.saveLayer(
+          Rect.fromLTWH(-side / 2, -side / 2, side, side),
+          Paint()
+            ..imageFilter = ui.ImageFilter.blur(
+              sigmaX: sigma,
+              sigmaY: sigma,
+              tileMode: TileMode.decal,
+            ),
+        );
+      }
+      canvas.scale(flakes[i].size * pixelRatio);
+      stroke.color = color.withValues(
+        alpha: (flakes[i].opacity * opacityScale).clamp(0, 1),
+      );
+      canvas.drawPath(_snowflakePath, stroke);
+      if (blurred) canvas.restore();
+      canvas.restore();
+    }
+
+    final picture = recorder.endRecording();
+    final image = picture.toImageSync(width, height);
+    picture.dispose();
+    return _SnowAtlas(
+      image: image,
+      rects: rects,
+      scales: scales,
+      anchorsX: anchorsX,
+      anchorsY: anchorsY,
+    );
+  }
+
+  void dispose() => image.dispose();
+}
+
 class _SnowPainter extends CustomPainter {
   _SnowPainter({
     required this.clock,
     required this.flakes,
-    required this.color,
-    required this.opacityScale,
+    required this.atlas,
+    required this.transforms,
   }) : super(repaint: clock);
 
   final _SnowClock clock;
   final List<_Flake> flakes;
-  final Color color;
-  final double opacityScale;
-  final Path _flake = _snowflakePath;
-  final Paint _stroke = Paint()
-    ..style = PaintingStyle.stroke
-    ..strokeCap = StrokeCap.round
-    ..strokeJoin = StrokeJoin.round
-    ..isAntiAlias = true;
+  final _SnowAtlas atlas;
+  final Float32List transforms;
 
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
     final seconds = clock.elapsed.inMicroseconds / 1000000;
     final span = size.height + 48;
-    for (final flake in flakes) {
+    final scales = atlas.scales;
+    final anchorsX = atlas.anchorsX;
+    final anchorsY = atlas.anchorsY;
+    for (var i = 0; i < flakes.length; i++) {
+      final flake = flakes[i];
       final distance = (flake.y * span + seconds * flake.speed * span) % span;
       final y = distance - 24;
       final x =
           (flake.x +
               math.sin(seconds * flake.swaySpeed + flake.phase) * flake.sway) *
           size.width;
-      canvas.save();
-      canvas.translate(x, y);
-      canvas.rotate(seconds * flake.spin + flake.phase);
-      canvas.scale(flake.size);
-      _stroke
-        ..color = color.withValues(
-          alpha: (flake.opacity * opacityScale).clamp(0, 1),
-        )
-        ..strokeWidth = 0.1;
-      canvas.drawPath(_flake, _stroke);
-      canvas.restore();
+      final scale = scales[i];
+      final rotation = seconds * flake.spin + flake.phase;
+      final cosR = math.cos(rotation) * scale;
+      final sinR = math.sin(rotation) * scale;
+      final anchorX = anchorsX[i];
+      final anchorY = anchorsY[i];
+      final offset = i * 4;
+      transforms[offset] = cosR;
+      transforms[offset + 1] = sinR;
+      transforms[offset + 2] = x + -cosR * anchorX + sinR * anchorY;
+      transforms[offset + 3] = y + -sinR * anchorX - cosR * anchorY;
     }
+    canvas.drawRawAtlas(
+      atlas.image,
+      transforms,
+      atlas.rects,
+      null,
+      null,
+      null,
+      _atlasPaint,
+    );
   }
 
   @override
   bool shouldRepaint(covariant _SnowPainter oldDelegate) {
-    return oldDelegate.flakes != flakes ||
-        oldDelegate.color != color ||
-        oldDelegate.opacityScale != opacityScale;
+    return oldDelegate.flakes != flakes || oldDelegate.atlas != atlas;
   }
 }
 

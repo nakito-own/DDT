@@ -25,6 +25,7 @@ import 'theme/ddt_scroll_behavior.dart';
 import 'theme/ddt_theme.dart';
 import 'theme/ddt_typography.dart';
 import 'utils/ddt_date_time_picker.dart';
+import 'utils/notification_navigation.dart';
 import 'utils/ddt_toast.dart';
 import 'widgets/calendar_event_notice.dart';
 
@@ -62,6 +63,7 @@ class _DdtAppState extends State<DdtApp> {
   late final ValueNotifier<bool> _onLogin;
   Timer? _mailBackgroundRefresh;
   Timer? _calendarBackgroundRefresh;
+  Timer? _tasksBackgroundRefresh;
   bool _loginSyncScheduled = false;
 
   @override
@@ -96,6 +98,7 @@ class _DdtAppState extends State<DdtApp> {
   void dispose() {
     _mailBackgroundRefresh?.cancel();
     _calendarBackgroundRefresh?.cancel();
+    _tasksBackgroundRefresh?.cancel();
     _appRouter.router.routerDelegate.removeListener(_scheduleLoginSync);
     _onLogin.dispose();
     _appRouter.dispose();
@@ -116,6 +119,14 @@ class _DdtAppState extends State<DdtApp> {
     _calendarBackgroundRefresh = Timer(const Duration(milliseconds: 450), () {
       if (!context.mounted) return;
       context.read<CalendarBloc>().add(const CalendarEventsRefreshRequested());
+    });
+  }
+
+  void _scheduleTasksBackgroundRefresh(BuildContext context) {
+    _tasksBackgroundRefresh?.cancel();
+    _tasksBackgroundRefresh = Timer(const Duration(milliseconds: 450), () {
+      if (!context.mounted) return;
+      context.read<TasksBloc>().add(const TasksBoardLoadRequested());
     });
   }
 
@@ -153,6 +164,7 @@ class _DdtAppState extends State<DdtApp> {
               if (authState is AuthAuthenticated) {
                 notif.add(const NotificationsConnectRequested());
                 context.read<MailBloc>().add(const MailInboxLoadRequested());
+                context.read<TasksBloc>().add(const TasksBoardLoadRequested());
                 context.read<CalendarBloc>().add(
                   CalendarOwnerConfigured(
                     email: authState.email,
@@ -197,10 +209,11 @@ class _DdtAppState extends State<DdtApp> {
                 case AppNotificationCategory.mailUpdated:
                   _scheduleMailBackgroundRefresh(context);
                 case AppNotificationCategory.calendarUpdated:
+                case AppNotificationCategory.calendarReminder:
                   _scheduleCalendarBackgroundRefresh(context);
                 case AppNotificationCategory.taskAssigned:
                 case AppNotificationCategory.taskUpdated:
-                  break;
+                  _scheduleTasksBackgroundRefresh(context);
                 case AppNotificationCategory.system:
                   break;
               }
@@ -214,6 +227,7 @@ class _DdtAppState extends State<DdtApp> {
             listener: (context, _) {
               _scheduleMailBackgroundRefresh(context);
               _scheduleCalendarBackgroundRefresh(context);
+              _scheduleTasksBackgroundRefresh(context);
             },
           ),
         ],
@@ -260,14 +274,19 @@ class _DdtAppState extends State<DdtApp> {
                       ),
                       if (ddtSnowEnabled && themeState.snowEnabled)
                         const IgnorePointer(child: DdtSnowLayer(back: true)),
-                      Material(
-                        type: MaterialType.transparency,
-                        child: DefaultTextStyle(
-                          style: DdtTypography.style(
-                            size: DdtTypography.bodySize,
-                            color: DdtTheme.textPrimary(context),
+                      // Страница не перерисовывается вместе со снегом.
+                      RepaintBoundary(
+                        child: Material(
+                          type: MaterialType.transparency,
+                          child: DefaultTextStyle(
+                            style: DdtTypography.style(
+                              size: DdtTypography.bodySize,
+                              color: DdtTheme.textPrimary(context),
+                            ),
+                            child: NotificationLaunchListener(
+                              child: child ?? const SizedBox.shrink(),
+                            ),
                           ),
-                          child: child ?? const SizedBox.shrink(),
                         ),
                       ),
                       if (ddtSnowEnabled && themeState.snowEnabled)

@@ -21,6 +21,7 @@ import '../widgets/ddt_scroll_to_top.dart';
 import '../widgets/ddt_section_refresh.dart';
 import '../widgets/ddt_tappable.dart';
 import '../widgets/mail_body_view.dart';
+import '../widgets/mail_meeting_invite_view.dart';
 import '../theme/ddt_typography.dart';
 import '../widgets/ddt_icon.dart';
 import '../widgets/ddt_user_chip.dart';
@@ -1285,6 +1286,10 @@ class _MailDetail extends StatelessWidget {
             prev?.attachments.length != curr?.attachments.length ||
             prev?.sender != curr?.sender ||
             prev?.datetimeReceived != curr?.datetimeReceived ||
+            prev?.meeting?.responseType != curr?.meeting?.responseType ||
+            prev?.meeting?.start != curr?.meeting?.start ||
+            prev?.meeting?.isCancelled != curr?.meeting?.isCancelled ||
+            (prev?.meeting == null) != (curr?.meeting == null) ||
             previous.isLoadingDetail != current.isLoadingDetail;
       },
       builder: (context, state) {
@@ -1355,8 +1360,17 @@ class _MailDetail extends StatelessWidget {
                   final body = message.body ?? '';
                   final bodyType = message.bodyType;
 
-                  if (state.isLoadingDetail && body.isEmpty) {
+                  if (state.isLoadingDetail &&
+                      body.isEmpty &&
+                      message.meeting == null) {
                     return const Center(child: CircularProgressIndicator());
+                  }
+
+                  if (message.meeting != null) {
+                    return MailMeetingInviteView(
+                      key: ValueKey(message.id),
+                      message: message,
+                    );
                   }
 
                   final bodyView = MailBodyView(
@@ -1613,15 +1627,11 @@ class _MailBulkActionBar extends StatelessWidget {
 class _MailListSelectionLeading extends StatelessWidget {
   const _MailListSelectionLeading({
     required this.showCheckbox,
-    required this.isUnread,
-    required this.selected,
     required this.isChecked,
     required this.onCheckedChanged,
   });
 
   final bool showCheckbox;
-  final bool isUnread;
-  final bool selected;
   final bool isChecked;
   final VoidCallback? onCheckedChanged;
 
@@ -1643,7 +1653,6 @@ class _MailListSelectionLeading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final showDot = isUnread && !selected && !showCheckbox;
     final Widget leading;
     if (showCheckbox) {
       leading = GestureDetector(
@@ -1653,19 +1662,6 @@ class _MailListSelectionLeading extends StatelessWidget {
         child: Padding(
           padding: EdgeInsets.only(top: 2.h, right: 8.w),
           child: _MailSelectionCheckbox(isChecked: isChecked),
-        ),
-      );
-    } else if (showDot) {
-      leading = Padding(
-        key: const ValueKey('mail-unread-dot'),
-        padding: EdgeInsets.only(top: 5.h, right: 8.w),
-        child: Container(
-          width: 8.w,
-          height: 8.w,
-          decoration: BoxDecoration(
-            color: AppColors.primary,
-            shape: BoxShape.circle,
-          ),
         ),
       );
     } else {
@@ -2180,7 +2176,7 @@ class _MailHoverActions extends StatelessWidget {
               color: isDark
                   ? Colors.white.withValues(alpha: 0.20)
                   : DdtTheme.borderStrong(context),
-                  width: DdtTheme.borderWidth,
+              width: DdtTheme.borderWidth,
             ),
             boxShadow: [
               BoxShadow(
@@ -2417,7 +2413,7 @@ class MailListItem extends StatelessWidget {
         isDark ? DdtTheme.darkWidget : Colors.white,
         activeAccent,
         isDark ? 0.28 : 0.16,
-      )!.withValues(alpha: isDark ? 0.48 : 0.52);
+      )!.withValues(alpha: isDark ? 0.52 : 0.86);
       borderColor = activeAccent.withValues(alpha: 0.42);
       borderWidth = DdtTheme.borderWidth;
       outwardBorderColor = activeAccent.withValues(alpha: 0.72);
@@ -2427,23 +2423,25 @@ class MailListItem extends StatelessWidget {
         isDark ? DdtTheme.darkWidget : Colors.white,
         activeAccent,
         isDark ? 0.34 : 0.20,
-      )!.withValues(alpha: isDark ? 0.52 : 0.56);
+      )!.withValues(alpha: isDark ? 0.58 : 0.90);
       borderColor = activeAccent.withValues(alpha: 0.48);
       borderWidth = DdtTheme.borderWidth;
       outwardBorderColor = activeAccent;
       outwardBorderWidth = 1.5;
     } else if (isUnread) {
-      backgroundColor = isDark
-          ? DdtTheme.darkWidget.withValues(alpha: 0.44)
-          : Colors.white.withValues(alpha: 0.48);
-      borderColor = activeAccent.withValues(alpha: isDark ? 0.36 : 0.24);
+      backgroundColor = Color.lerp(
+        isDark ? DdtTheme.darkWidget : Colors.white,
+        activeAccent,
+        isDark ? 0.28 : 0.16,
+      )!.withValues(alpha: isDark ? 0.52 : 0.88);
+      borderColor = activeAccent.withValues(alpha: isDark ? 0.36 : 0.28);
       borderWidth = DdtTheme.borderWidth;
       outwardBorderColor = null;
       outwardBorderWidth = 0;
     } else {
       backgroundColor = isDark
-          ? DdtTheme.darkWidget.withValues(alpha: 0.32)
-          : Colors.white.withValues(alpha: 0.36);
+          ? DdtTheme.darkWidget.withValues(alpha: DdtTheme.cardTintOpacityDark)
+          : Colors.white.withValues(alpha: DdtTheme.cardTintOpacityLight);
       borderColor = neutralBorder;
       borderWidth = DdtTheme.borderWidth;
       outwardBorderColor = null;
@@ -2463,161 +2461,176 @@ class MailListItem extends StatelessWidget {
             ),
           ),
           DdtTappable(
-          onTap: onTap,
-          enableHoverFill: true,
-          borderRadius: borderRadius,
-          backgroundColor: backgroundColor,
-          border: Border.all(color: borderColor, width: borderWidth),
-          boxShadow: selected && !isChecked
-              ? [
-                  BoxShadow(
-                    color: activeAccent.withValues(alpha: 0.16),
-                    blurRadius: 10,
-                    offset: const Offset(0, 2),
-                  ),
-                ]
-              : [
-                  BoxShadow(
-                    color: Colors.black.withValues(
-                      alpha: isDark ? 0.18 : 0.025,
+            onTap: onTap,
+            enableHoverFill: true,
+            borderRadius: borderRadius,
+            backgroundColor: backgroundColor,
+            border: Border.all(color: borderColor, width: borderWidth),
+            boxShadow: selected && !isChecked
+                ? [
+                    BoxShadow(
+                      color: activeAccent.withValues(alpha: 0.16),
+                      blurRadius: 10,
+                      offset: const Offset(0, 2),
                     ),
-                    blurRadius: 4,
-                    offset: const Offset(0, 1),
-                  ),
-                ],
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(12.w, 12.h, 12.w, 12.h),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (onToggleThread != null)
-                      Padding(
-                        padding: EdgeInsets.only(right: 4.w),
-                        child: InkWell(
-                          onTap: onToggleThread,
-                          borderRadius: DdtTheme.radius,
-                          child: Padding(
-                            padding: EdgeInsets.all(2.w),
-                            child: message.isExpanding
-                                ? SizedBox(
-                                    width: 14.sp,
-                                    height: 14.sp,
-                                    child: const CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  )
-                                : DdtIcon(
-                                    message.isExpanded
-                                        ? DdtIcons.chevronDown
-                                        : DdtIcons.chevronRight,
-                                    size: 12.sp,
-                                    color: DdtTheme.taskCardTextSecondary(
-                                      context,
-                                    ),
-                                  ),
-                          ),
-                        ),
+                  ]
+                : [
+                    BoxShadow(
+                      color: Colors.black.withValues(
+                        alpha: isDark ? 0.18 : 0.025,
                       ),
-                    _MailListSelectionLeading(
-                      showCheckbox: showCheckbox,
-                      isUnread: isUnread,
-                      selected: selected,
-                      isChecked: isChecked,
-                      onCheckedChanged: onCheckedChanged,
-                    ),
-                    Expanded(
-                      child: AnimatedDefaultTextStyle(
-                        duration: DdtTheme.selectionAnimationDuration,
-                        curve: DdtTheme.selectionAnimationCurve,
-                        style: DdtTheme.style(
-                          fontSize: DdtTypography.bodySize,
-                          fontWeight: isUnread
-                              ? FontWeight.w700
-                              : FontWeight.w500,
-                          color: selected
-                              ? activeAccent
-                              : DdtTheme.taskCardTextPrimary(context),
-                        ),
-                        child: Text(
-                          message.subject,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (message.hasAttachments)
-                          Padding(
-                            padding: EdgeInsets.only(left: 4.w, right: 2.w),
-                            child: DdtIcon(
-                              DdtIcons.paperclip,
-                              size: 13.sp,
-                              color: DdtTheme.taskCardTextSecondary(context),
-                            ),
-                          ),
-                        if (message.messageCount > 1)
-                          Padding(
-                            padding: EdgeInsets.only(right: 4.w),
-                            child: Text(
-                              '${message.messageCount}',
-                              style: DdtTheme.style(
-                                fontSize: DdtTypography.microSize,
-                                fontWeight: FontWeight.w600,
-                                color: DdtTheme.textSecondary(context),
-                              ),
-                            ),
-                          ),
-                        if (showDate && message.datetimeReceived != null)
-                          Text(
-                            MailListItem._dateFormat.format(
-                              message.datetimeReceived!.toLocal(),
-                            ),
-                            style: DdtTheme.style(
-                              fontSize: DdtTypography.microSize,
-                              fontWeight: isUnread
-                                  ? FontWeight.w500
-                                  : FontWeight.w400,
-                              color: DdtTheme.textMuted(context),
-                            ),
-                          ),
-                      ],
+                      blurRadius: 4,
+                      offset: const Offset(0, 1),
                     ),
                   ],
-                ),
-                SizedBox(height: 4.h),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: DdtUserChip(
-                    name: message.sender,
-                    fontWeight: isUnread ? FontWeight.w600 : FontWeight.w400,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                isUnread ? 16.w : 12.w,
+                12.h,
+                12.w,
+                12.h,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (onToggleThread != null)
+                        Padding(
+                          padding: EdgeInsets.only(right: 4.w),
+                          child: InkWell(
+                            onTap: onToggleThread,
+                            borderRadius: DdtTheme.radius,
+                            child: Padding(
+                              padding: EdgeInsets.all(2.w),
+                              child: message.isExpanding
+                                  ? SizedBox(
+                                      width: 14.sp,
+                                      height: 14.sp,
+                                      child: const CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : DdtIcon(
+                                      message.isExpanded
+                                          ? DdtIcons.chevronDown
+                                          : DdtIcons.chevronRight,
+                                      size: 12.sp,
+                                      color: DdtTheme.taskCardTextSecondary(
+                                        context,
+                                      ),
+                                    ),
+                            ),
+                          ),
+                        ),
+                      _MailListSelectionLeading(
+                        showCheckbox: showCheckbox,
+                        isChecked: isChecked,
+                        onCheckedChanged: onCheckedChanged,
+                      ),
+                      Expanded(
+                        child: AnimatedDefaultTextStyle(
+                          duration: DdtTheme.selectionAnimationDuration,
+                          curve: DdtTheme.selectionAnimationCurve,
+                          style: DdtTheme.style(
+                            fontSize: DdtTypography.bodySize,
+                            fontWeight: isUnread
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                            color: selected
+                                ? activeAccent
+                                : DdtTheme.taskCardTextPrimary(context),
+                          ),
+                          child: Text(
+                            message.subject,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (message.hasAttachments)
+                            Padding(
+                              padding: EdgeInsets.only(left: 4.w, right: 2.w),
+                              child: DdtIcon(
+                                DdtIcons.paperclip,
+                                size: 13.sp,
+                                color: DdtTheme.taskCardTextSecondary(context),
+                              ),
+                            ),
+                          if (message.messageCount > 1)
+                            Padding(
+                              padding: EdgeInsets.only(right: 4.w),
+                              child: Text(
+                                '${message.messageCount}',
+                                style: DdtTheme.style(
+                                  fontSize: DdtTypography.microSize,
+                                  fontWeight: FontWeight.w600,
+                                  color: DdtTheme.textSecondary(context),
+                                ),
+                              ),
+                            ),
+                          if (showDate && message.datetimeReceived != null)
+                            Text(
+                              MailListItem._dateFormat.format(
+                                message.datetimeReceived!.toLocal(),
+                              ),
+                              style: DdtTheme.style(
+                                fontSize: DdtTypography.microSize,
+                                fontWeight: isUnread
+                                    ? FontWeight.w500
+                                    : FontWeight.w400,
+                                color: DdtTheme.textMuted(context),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
                   ),
-                ),
-                if (message.preview.isNotEmpty) ...[
                   SizedBox(height: 4.h),
-                  Text(
-                    message.preview,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: DdtTheme.style(
-                      fontSize: DdtTypography.labelSmallSize,
-                      color: isUnread
-                          ? DdtTheme.textSecondary(context)
-                          : DdtTheme.textMuted(context),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: DdtUserChip(
+                      name: message.sender,
+                      fontWeight: isUnread ? FontWeight.w600 : FontWeight.w400,
                     ),
                   ),
+                  if (message.preview.isNotEmpty) ...[
+                    SizedBox(height: 4.h),
+                    Text(
+                      message.preview,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: DdtTheme.style(
+                        fontSize: DdtTypography.labelSmallSize,
+                        color: isUnread
+                            ? DdtTheme.textSecondary(context)
+                            : DdtTheme.textMuted(context),
+                      ),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
-        ),
-          ],
-        ),
-      );
+          if (isUnread)
+            const Positioned(
+              left: 0,
+              top: 0,
+              bottom: 0,
+              child: IgnorePointer(
+                child: ColoredBox(
+                  color: DdtTheme.primaryColor,
+                  child: SizedBox(width: 4),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
 
     return RepaintBoundary(
       child: _MailListOutwardBorder(

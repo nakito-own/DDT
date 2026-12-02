@@ -7,17 +7,17 @@ abstract final class DdtIcons {
   DdtIcons._();
 
   // App sections (navigation rail)
-  static const IconData tasks = CupertinoIcons.checkmark;
-  static const IconData mail = CupertinoIcons.envelope;
+  static const IconData tasks = CupertinoIcons.checkmark_circle_fill;
+  static const IconData mail = CupertinoIcons.envelope_fill;
   static const IconData calendar = CupertinoIcons.calendar;
-  static const IconData contacts = CupertinoIcons.rectangle_stack_person_crop;
-  static const IconData analytics = CupertinoIcons.chart_bar;
-  static const IconData grid = CupertinoIcons.square_grid_2x2;
+  static const IconData contacts = CupertinoIcons.rectangle_stack_person_crop_fill;
+  static const IconData analytics = CupertinoIcons.chart_bar_alt_fill;
+  static const IconData grid = CupertinoIcons.square_grid_2x2_fill;
   static const IconData additions = CupertinoIcons.square_grid_3x2;
-  static const IconData penToSquare = CupertinoIcons.square_pencil;
-  static const IconData boards = CupertinoIcons.rectangle_split_3x3;
+  static const IconData penToSquare = CupertinoIcons.create;
+  static const IconData boards = CupertinoIcons.rectangle_3_offgrid_fill;
   static const IconData moreVertical = CupertinoIcons.ellipsis_vertical;
-  static const IconData settings = CupertinoIcons.gear;
+  static const IconData settings = CupertinoIcons.gear_alt_fill;
 
   // Common actions
   static const IconData add = CupertinoIcons.plus;
@@ -45,7 +45,7 @@ abstract final class DdtIcons {
 
   // People & notifications
   static const IconData bell = CupertinoIcons.bell;
-  static const IconData user = CupertinoIcons.person;
+  static const IconData user = CupertinoIcons.person_fill;
   static const IconData users = CupertinoIcons.person_2;
   static const IconData userCircle = CupertinoIcons.person_crop_circle;
   static const IconData signOut = CupertinoIcons.square_arrow_right;
@@ -105,7 +105,7 @@ abstract final class DdtIcons {
   // Forms & selection
   static const IconData visibility = CupertinoIcons.eye;
   static const IconData visibilityOff = CupertinoIcons.eye_slash;
-  static const IconData lock = CupertinoIcons.lock;
+  static const IconData lock = CupertinoIcons.lock_fill;
   static const IconData selectAll = CupertinoIcons.square_grid_2x2;
   static const IconData deselect = CupertinoIcons.minus_square;
   static const IconData radioOn = CupertinoIcons.smallcircle_fill_circle;

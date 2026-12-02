@@ -2,6 +2,7 @@ enum AppNotificationCategory {
   newMail('new_mail'),
   mailUpdated('mail_updated'),
   calendarUpdated('calendar_updated'),
+  calendarReminder('calendar_reminder'),
   taskAssigned('task_assigned'),
   taskUpdated('task_updated'),
   system('system');
@@ -87,7 +88,12 @@ class AppNotification {
   final CalendarEventNotice? calendarEvent;
 
   bool get isCalendarEvent =>
-      category == AppNotificationCategory.calendarUpdated;
+      category == AppNotificationCategory.calendarUpdated ||
+      category == AppNotificationCategory.calendarReminder;
+
+  /// Карточка справа снизу: за 10 минут до начала.
+  bool get isCalendarReminder =>
+      category == AppNotificationCategory.calendarReminder;
 
   AppNotificationTarget get target {
     switch (targetKind) {
@@ -105,6 +111,7 @@ class AppNotification {
       case AppNotificationCategory.mailUpdated:
         return AppNotificationTarget.mail;
       case AppNotificationCategory.calendarUpdated:
+      case AppNotificationCategory.calendarReminder:
         return AppNotificationTarget.calendar;
       case AppNotificationCategory.taskAssigned:
       case AppNotificationCategory.taskUpdated:
@@ -142,6 +149,26 @@ class AppNotification {
           ? CalendarEventNotice.fromJson(Map<String, dynamic>.from(noticeRaw))
           : null,
     );
+  }
+
+  /// Поля, по которым клик по системному уведомлению открывает объект.
+  /// Длинное тело обрезается: payload уходит в URL, если окна ещё нет.
+  Map<String, dynamic> toLaunchJson() {
+    final trimmedBody = body.length > 240 ? body.substring(0, 240) : body;
+    return {
+      'id': id,
+      'category': category.apiValue,
+      'title': title,
+      'body': trimmedBody,
+      'timestamp': timestamp.toUtc().toIso8601String(),
+      if (itemId != null) 'item_id': itemId,
+      if (targetKind != null) 'target_kind': targetKind,
+      if (taskKey != null) 'task_key': taskKey,
+      if (spaceKey != null) 'space_key': spaceKey,
+      if (focusAt != null) 'focus_at': focusAt!.toUtc().toIso8601String(),
+      if (matchSubject != null) 'match_subject': matchSubject,
+      'silent': silent,
+    };
   }
 
   AppNotification markRead() => AppNotification(

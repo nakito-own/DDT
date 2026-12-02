@@ -8,41 +8,44 @@ import 'package:ddt_frontend/services/ews_api.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('background refresh keeps the open message when its id rotates', () async {
-    final api = _FakeEwsApi(
-      messages: [
-        _message(id: 'old-id', folderId: '', conversationId: 'conv-1'),
-      ],
-    );
-    final bloc = MailBloc(api: api);
-    addTearDown(bloc.close);
+  test(
+    'background refresh keeps the open message when its id rotates',
+    () async {
+      final api = _FakeEwsApi(
+        messages: [
+          _message(id: 'old-id', folderId: '', conversationId: 'conv-1'),
+        ],
+      );
+      final bloc = MailBloc(api: api);
+      addTearDown(bloc.close);
 
-    final loaded = bloc.stream.firstWhere(
-      (state) => state.messages.isNotEmpty,
-    );
-    bloc.add(const MailInboxLoadRequested());
-    await loaded;
+      final loaded = bloc.stream.firstWhere(
+        (state) => state.messages.isNotEmpty,
+      );
+      bloc.add(const MailInboxLoadRequested());
+      await loaded;
 
-    final opened = bloc.stream.firstWhere(
-      (state) => state.selectedMessage?.body == 'Текст письма',
-    );
-    bloc.add(MailMessageSelected(bloc.state.messages.single));
-    await opened;
+      final opened = bloc.stream.firstWhere(
+        (state) => state.selectedMessage?.body == 'Текст письма',
+      );
+      bloc.add(MailMessageSelected(bloc.state.messages.single));
+      await opened;
 
-    api.messages = [
-      _message(id: 'new-id', folderId: 'inbox-id', conversationId: 'conv-1'),
-    ];
-    final refreshedFuture = bloc.stream.firstWhere(
-      (state) => state.messages.any((message) => message.id == 'new-id'),
-    );
-    bloc.add(const MailInboxRefreshRequested());
-    final refreshed = await refreshedFuture;
+      api.messages = [
+        _message(id: 'new-id', folderId: 'inbox-id', conversationId: 'conv-1'),
+      ];
+      final refreshedFuture = bloc.stream.firstWhere(
+        (state) => state.messages.any((message) => message.id == 'new-id'),
+      );
+      bloc.add(const MailInboxRefreshRequested());
+      final refreshed = await refreshedFuture;
 
-    expect(refreshed.selectedMessage, isNotNull);
-    expect(refreshed.selectedMessage!.id, 'new-id');
-    expect(refreshed.selectedMessage!.body, 'Текст письма');
-    expect(refreshed.selectedFolderId, 'inbox-id');
-  });
+      expect(refreshed.selectedMessage, isNotNull);
+      expect(refreshed.selectedMessage!.id, 'new-id');
+      expect(refreshed.selectedMessage!.body, 'Текст письма');
+      expect(refreshed.selectedFolderId, 'inbox-id');
+    },
+  );
 
   test('switching folders closes the open message', () async {
     final api = _FakeEwsApi(
@@ -53,9 +56,7 @@ void main() {
     final bloc = MailBloc(api: api);
     addTearDown(bloc.close);
 
-    final loaded = bloc.stream.firstWhere(
-      (state) => state.messages.isNotEmpty,
-    );
+    final loaded = bloc.stream.firstWhere((state) => state.messages.isNotEmpty);
     bloc.add(const MailInboxLoadRequested());
     await loaded;
     final opened = bloc.stream.firstWhere(
@@ -128,6 +129,7 @@ class _FakeEwsApi extends EwsApi {
     String messageId, {
     bool markRead = true,
     String? folderId,
+    bool includeMeeting = false,
   }) async {
     final current = messages.firstWhere((message) => message.id == messageId);
     return current.copyWith(
