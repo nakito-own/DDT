@@ -1,3 +1,5 @@
+import 'calendar_event.dart';
+
 class MailAttachment {
   const MailAttachment({
     required this.id,
@@ -92,6 +94,8 @@ class MailMessage {
     this.isExpanding = false,
     this.thread = const [],
     this.senderEmail,
+    this.itemClasses = const [],
+    this.meeting,
   });
 
   final String id;
@@ -114,8 +118,13 @@ class MailMessage {
   final bool isExpanded;
   final bool isExpanding;
   final List<MailMessage> thread;
+  final List<String> itemClasses;
+  final MailMeetingInvite? meeting;
 
   bool get canExpand => messageCount > 1 || thread.length > 1;
+
+  bool get expectsMeetingInvite =>
+      meeting != null || itemClasses.any(isMailMeetingClass);
 
   factory MailMessage.fromJson(Map<String, dynamic> json) {
     final attachments = <MailAttachment>[];
@@ -168,6 +177,8 @@ class MailMessage {
     bool? isExpanded,
     bool? isExpanding,
     List<MailMessage>? thread,
+    List<String>? itemClasses,
+    MailMeetingInvite? meeting,
   }) {
     return MailMessage(
       id: id ?? this.id,
@@ -190,6 +201,117 @@ class MailMessage {
       isExpanded: isExpanded ?? this.isExpanded,
       isExpanding: isExpanding ?? this.isExpanding,
       thread: thread ?? this.thread,
+      itemClasses: itemClasses ?? this.itemClasses,
+      meeting: meeting ?? this.meeting,
+    );
+  }
+}
+
+enum MailMeetingKind { request, canceled }
+
+bool isMailMeetingClass(String itemClass) {
+  return itemClass.startsWith('IPM.Schedule.Meeting.Request') ||
+      itemClass.startsWith('IPM.Schedule.Meeting.Canceled');
+}
+
+/// Calendar metadata attached to an OWA meeting invitation or cancellation.
+class MailMeetingInvite {
+  const MailMeetingInvite({
+    required this.kind,
+    required this.subject,
+    required this.start,
+    required this.end,
+    required this.location,
+    required this.organizer,
+    this.organizerEmail,
+    this.responseType,
+    this.isOrganizer = false,
+    this.isCancelled = false,
+    this.isRecurring = false,
+    this.responseRequested = true,
+    this.calendarItemId,
+    this.busyStatus,
+    this.attendees = const [],
+  });
+
+  final MailMeetingKind kind;
+  final String subject;
+  final DateTime? start;
+  final DateTime? end;
+  final String? location;
+  final String? organizer;
+  final String? organizerEmail;
+  final String? responseType;
+  final bool isOrganizer;
+  final bool isCancelled;
+  final bool isRecurring;
+  final bool responseRequested;
+  final String? calendarItemId;
+  final String? busyStatus;
+  final List<CalendarAttendee> attendees;
+
+  bool get canRespond =>
+      kind == MailMeetingKind.request &&
+      !isCancelled &&
+      !isOrganizer &&
+      responseRequested;
+
+  bool get needsResponse {
+    if (!canRespond) return false;
+    return responseType == null ||
+        responseType == 'None' ||
+        responseType == 'Unknown' ||
+        responseType == 'NoResponseReceived';
+  }
+
+  CalendarEvent toCalendarEvent({
+    required String id,
+    String? body,
+    String bodyType = 'text',
+  }) {
+    final response = isOrganizer
+        ? 'Organizer'
+        : (responseType == null || responseType == 'None'
+              ? 'NoResponseReceived'
+              : responseType);
+    return CalendarEvent(
+      id: id,
+      subject: subject,
+      start: start,
+      end: end,
+      location: location,
+      organizer: organizer,
+      organizerEmail: organizerEmail,
+      myResponseType: response,
+      isMeeting: true,
+      isResponseRequested: responseRequested,
+      needsResponse: needsResponse,
+      busyStatus: busyStatus,
+      body: body,
+      bodyType: bodyType,
+      attendees: attendees,
+      detailLoaded: true,
+      isRecurring: isRecurring,
+    );
+  }
+
+  MailMeetingInvite copyWith({String? responseType}) {
+    return MailMeetingInvite(
+      kind: kind,
+      subject: subject,
+      start: start,
+      end: end,
+      location: location,
+      organizer: organizer,
+      organizerEmail: organizerEmail,
+      responseType: responseType ?? this.responseType,
+      isOrganizer: isOrganizer,
+      isCancelled: isCancelled,
+      isRecurring: isRecurring,
+      responseRequested: responseRequested,
+      calendarItemId: calendarItemId,
+      busyStatus: busyStatus,
+      attendees: attendees,
     );
   }
 }
@@ -221,6 +343,29 @@ class MailFolders {
           .toList(),
     );
   }
+
+  /// Сдвигает [MailFolderNode.unreadCount] папки после локальной пометки
+  /// письма прочитанным или непрочитанным, пока сервер не пришлёт новые счётчики.
+  MailFolders shiftUnread(String folderId, int delta) {
+    if (delta == 0 || folderId.isEmpty) return this;
+    return MailFolders(
+      inbox: inbox,
+      sent: sent,
+      inboxFolderId: inboxFolderId,
+      sentFolderId: sentFolderId,
+      folders: [
+        for (final node in folders) node.shiftUnread(folderId, delta),
+      ],
+    );
+  }
+
+  int get unreadCount {
+    var total = 0;
+    for (final node in folders) {
+      total += node.unreadCountIncludingChildren;
+    }
+    return total;
+  }
 }
 
 class MailFolderNode {
@@ -248,6 +393,30 @@ class MailFolderNode {
           .whereType<Map<String, dynamic>>()
           .map(MailFolderNode.fromJson)
           .toList(),
+    );
+  }
+
+  int get unreadCountIncludingChildren {
+    var total = unreadCount;
+    for (final child in children) {
+      total += child.unreadCountIncludingChildren;
+    }
+    return total;
+  }
+
+  MailFolderNode shiftUnread(String folderId, int delta) {
+    final nextChildren = [
+      for (final child in children) child.shiftUnread(folderId, delta),
+    ];
+    final nextCount = id == folderId
+        ? (unreadCount + delta).clamp(0, 1 << 30)
+        : unreadCount;
+    return MailFolderNode(
+      id: id,
+      name: name,
+      totalCount: totalCount,
+      unreadCount: nextCount,
+      children: nextChildren,
     );
   }
 }

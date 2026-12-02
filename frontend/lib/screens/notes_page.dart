@@ -472,10 +472,7 @@ class _NoteEditorPageState extends State<NoteEditorPage> {
 
   @override
   Widget build(BuildContext context) {
-    return DdtPageShortcuts(
-      onEscape: _onEscape,
-      child: _buildEditor(context),
-    );
+    return DdtPageShortcuts(onEscape: _onEscape, child: _buildEditor(context));
   }
 
   Widget _buildEditor(BuildContext context) {
@@ -522,70 +519,70 @@ class _NoteEditorPageState extends State<NoteEditorPage> {
           left: 0,
           right: 0,
           child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            DdtRoundBackButton.screenInset,
-            top + 12.h,
-            20.w,
-            0,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  DdtRoundBackButton(tooltip: 'К списку', onPressed: _back),
-                  const SizedBox(width: DdtRoundBackButton.labelGap),
-                  Expanded(
-                    child: Text(
-                      'ЗАМЕТКА',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: DdtTheme.style(
-                        fontSize: DdtTypography.labelSize,
-                        height: 1,
-                        fontWeight: FontWeight.w500,
-                        color: DdtTheme.sidePanelTextMuted(
-                          context,
-                        ).withValues(alpha: 0.55),
+            padding: EdgeInsets.fromLTRB(
+              DdtRoundBackButton.screenInset,
+              top + 12.h,
+              20.w,
+              0,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    DdtRoundBackButton(tooltip: 'К списку', onPressed: _back),
+                    const SizedBox(width: DdtRoundBackButton.labelGap),
+                    Expanded(
+                      child: Text(
+                        'ЗАМЕТКА',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: DdtTheme.style(
+                          fontSize: DdtTypography.labelSize,
+                          height: 1,
+                          fontWeight: FontWeight.w500,
+                          color: DdtTheme.sidePanelTextMuted(
+                            context,
+                          ).withValues(alpha: 0.55),
+                        ),
                       ),
                     ),
-                  ),
-                  if (_status.isNotEmpty) ...[
-                    Text(
-                      _status,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: DdtTheme.style(
-                        fontSize: DdtTypography.labelSmallSize,
-                        color: _status == 'Сохранено'
-                            ? DdtTheme.textMuted(context)
-                            : DdtTheme.textSecondary(context),
+                    if (_status.isNotEmpty) ...[
+                      Text(
+                        _status,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: DdtTheme.style(
+                          fontSize: DdtTypography.labelSmallSize,
+                          color: _status == 'Сохранено'
+                              ? DdtTheme.textMuted(context)
+                              : DdtTheme.textSecondary(context),
+                        ),
                       ),
+                      SizedBox(width: 2.w),
+                    ],
+                    _NoteIconButton(
+                      icon: DdtIcons.trash,
+                      tooltip: 'Удалить',
+                      onPressed: _delete,
                     ),
-                    SizedBox(width: 2.w),
                   ],
-                  _NoteIconButton(
-                    icon: DdtIcons.trash,
-                    tooltip: 'Удалить',
-                    onPressed: _delete,
+                ),
+                SizedBox(height: 8.h),
+                Padding(
+                  padding: EdgeInsets.only(
+                    left: DdtRoundBackButton.contentLead(20.w),
                   ),
-                ],
-              ),
-              SizedBox(height: 8.h),
-              Padding(
-                padding: EdgeInsets.only(
-                  left: DdtRoundBackButton.contentLead(20.w),
+                  child: _NoteTitleField(
+                    controller: _title,
+                    focusNode: _titleFocus,
+                    style: titleStyle,
+                    onSubmitted: (_) => _bodyFocus.requestFocus(),
+                  ),
                 ),
-                child: _NoteTitleField(
-                  controller: _title,
-                  focusNode: _titleFocus,
-                  style: titleStyle,
-                  onSubmitted: (_) => _bodyFocus.requestFocus(),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
         ),
       ],
     );
@@ -628,23 +625,23 @@ class _NotesFiltersPanelState extends State<_NotesFiltersPanel> {
         ],
       ),
       children: [
-          DdtSectionSidebarField(
-            label: 'Поиск',
-            gapAbove: false,
-            child: DdtAppInput(
-              hint: 'Название или начало текста',
-              controller: _searchController,
-              type: InputType.search,
-              variant: DdtInputVariant.compact,
-              prefixIcon: DdtIcons.search,
-              borderRadius: DdtTheme.inputControlBorderRadius,
-              onChanged: notes.setQuery,
-            ),
+        DdtSectionSidebarField(
+          label: 'Поиск',
+          gapAbove: false,
+          child: DdtAppInput(
+            hint: 'Название или начало текста',
+            controller: _searchController,
+            type: InputType.search,
+            variant: DdtInputVariant.compact,
+            prefixIcon: DdtIcons.search,
+            borderRadius: DdtTheme.inputControlBorderRadius,
+            onChanged: notes.setQuery,
           ),
-          ListenableBuilder(
-            listenable: notes,
-            builder: (context, _) => _NotesFilterFields(notes: notes),
-          ),
+        ),
+        ListenableBuilder(
+          listenable: notes,
+          builder: (context, _) => _NotesFilterFields(notes: notes),
+        ),
       ],
     );
   }
@@ -746,7 +743,10 @@ class _NotesFilterFields extends StatelessWidget {
           decoration: BoxDecoration(
             color: DdtTheme.inputFillColor(context),
             borderRadius: DdtTheme.inputControlBorderRadius,
-            border: Border.all(color: DdtTheme.borderSubtle(context), width: DdtTheme.borderWidth),
+            border: Border.all(
+              color: DdtTheme.borderSubtle(context),
+              width: DdtTheme.borderWidth,
+            ),
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1267,53 +1267,56 @@ class _FolderCard extends StatelessWidget {
       context: context,
       padding: EdgeInsets.fromLTRB(12.w, 10.h, 12.w, 10.h),
       onTap: onTap,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              AnimatedRotation(
-                turns: expanded ? 0.25 : 0,
-                duration: const Duration(milliseconds: 180),
-                curve: Curves.easeInOutCubic,
-                child: DdtIcon(
-                  DdtIcons.chevronRight,
-                  size: 11.sp,
-                  color: muted,
-                ),
-              ),
-              SizedBox(width: 8.w),
-              DdtIcon(
-                expanded ? DdtIcons.folderOpen : DdtIcons.folder,
-                size: 12.sp,
-                color: accent,
-              ),
-              SizedBox(width: 8.w),
-              Expanded(
-                child: Text(
-                  item.title,
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                  style: DdtTheme.style(
-                    fontSize: DdtTypography.bodySize,
-                    fontWeight: FontWeight.w600,
-                    color: textPrimary,
+      child: SizedBox(
+        width: double.infinity,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                AnimatedRotation(
+                  turns: expanded ? 0.25 : 0,
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeInOutCubic,
+                  child: DdtIcon(
+                    DdtIcons.chevronRight,
+                    size: 11.sp,
+                    color: muted,
                   ),
                 ),
-              ),
-            ],
-          ),
-          SizedBox(height: 6.h),
-          Text(
-            '${item.authorLabel} · ${formatTaskDateTime(item.updatedAt.toLocal())} · ${_insideLabel(notes.childCount(item.id))}',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: DdtTheme.style(
-              fontSize: DdtTypography.labelSmallSize,
-              color: muted,
+                SizedBox(width: 8.w),
+                DdtIcon(
+                  expanded ? DdtIcons.folderOpen : DdtIcons.folder,
+                  size: 12.sp,
+                  color: accent,
+                ),
+                SizedBox(width: 8.w),
+                Expanded(
+                  child: Text(
+                    item.title,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: DdtTheme.style(
+                      fontSize: DdtTypography.bodySize,
+                      fontWeight: FontWeight.w600,
+                      color: textPrimary,
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ),
-        ],
+            SizedBox(height: 6.h),
+            Text(
+              '${item.authorLabel} · ${formatTaskDateTime(item.updatedAt.toLocal())} · ${_insideLabel(notes.childCount(item.id))}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: DdtTheme.style(
+                fontSize: DdtTypography.labelSmallSize,
+                color: muted,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1333,40 +1336,43 @@ class _NoteBody extends StatelessWidget {
       context: context,
       padding: EdgeInsets.fromLTRB(12.w, 10.h, 12.w, 10.h),
       onTap: onTap,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            item.title,
-            maxLines: 3,
-            overflow: TextOverflow.ellipsis,
-            style: DdtTheme.style(
-              fontSize: DdtTypography.bodySize,
-              fontWeight: FontWeight.w600,
-              color: textPrimary,
+      child: SizedBox(
+        width: double.infinity,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              item.title,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: DdtTheme.style(
+                fontSize: DdtTypography.bodySize,
+                fontWeight: FontWeight.w600,
+                color: textPrimary,
+              ),
             ),
-          ),
-          SizedBox(height: 6.h),
-          Text(
-            _noteSnippet(item.preview),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: DdtTheme.style(
-              fontSize: DdtTypography.labelSize,
-              color: DdtTheme.textSecondary(context),
+            SizedBox(height: 6.h),
+            Text(
+              _noteSnippet(item.preview),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: DdtTheme.style(
+                fontSize: DdtTypography.labelSize,
+                color: DdtTheme.textSecondary(context),
+              ),
             ),
-          ),
-          SizedBox(height: 6.h),
-          Text(
-            '${item.authorLabel} · ${formatTaskDateTime(item.updatedAt.toLocal())}',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: DdtTheme.style(
-              fontSize: DdtTypography.labelSmallSize,
-              color: muted,
+            SizedBox(height: 6.h),
+            Text(
+              '${item.authorLabel} · ${formatTaskDateTime(item.updatedAt.toLocal())}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: DdtTheme.style(
+                fontSize: DdtTypography.labelSmallSize,
+                color: muted,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -1392,7 +1398,7 @@ class _FolderHoverActions extends StatelessWidget {
           color: isDark
               ? Colors.white.withValues(alpha: 0.20)
               : DdtTheme.borderStrong(context),
-              width: DdtTheme.borderWidth,
+          width: DdtTheme.borderWidth,
         ),
       ),
       child: Row(
@@ -1634,9 +1640,5 @@ Future<String?> _askTitle(
 }
 
 Future<bool?> _confirmDelete(BuildContext context, {required String message}) {
-  return showDdtConfirm(
-    context,
-    title: 'Удалить?',
-    message: message,
-  );
+  return showDdtConfirm(context, title: 'Удалить?', message: message);
 }

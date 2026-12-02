@@ -1,22 +1,18 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
+import '../blocs/auth/auth_bloc.dart';
 import '../blocs/calendar/calendar_bloc.dart';
 import '../blocs/mail/mail_bloc.dart';
 import '../blocs/notifications/notifications_bloc.dart';
 import '../models/app_notification.dart';
 import '../router/route_paths.dart';
+import 'notification_launch.dart';
 
-/// Сигнал из системного уведомления браузера: оболочка ещё в дереве и
-/// откроет связанный объект.
-final ValueNotifier<AppNotification?> notificationLaunchRequest =
-    ValueNotifier<AppNotification?>(null);
-
-void requestNotificationLaunch(AppNotification item) {
-  if (!item.opensObject) return;
-  notificationLaunchRequest.value = item;
-}
+export 'notification_launch.dart';
 
 void openAppNotification(BuildContext context, AppNotification item) {
   context.read<NotificationsBloc>().add(NotificationsMarkReadRequested(item.id));
@@ -63,21 +59,29 @@ class NotificationLaunchListener extends StatefulWidget {
 }
 
 class _NotificationLaunchListenerState extends State<NotificationLaunchListener> {
+  StreamSubscription<AuthState>? _authSubscription;
+
   @override
   void initState() {
     super.initState();
     notificationLaunchRequest.addListener(_onLaunch);
+    _authSubscription = context.read<AuthBloc>().stream.listen((_) => _onLaunch());
+    if (notificationLaunchRequest.value != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _onLaunch());
+    }
   }
 
   @override
   void dispose() {
     notificationLaunchRequest.removeListener(_onLaunch);
+    _authSubscription?.cancel();
     super.dispose();
   }
 
   void _onLaunch() {
     final item = notificationLaunchRequest.value;
-    if (item == null) return;
+    if (item == null || !mounted) return;
+    if (context.read<AuthBloc>().state is! AuthAuthenticated) return;
     notificationLaunchRequest.value = null;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;

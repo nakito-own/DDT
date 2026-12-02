@@ -34,7 +34,7 @@ class _CalendarEventNoticeStackState extends State<CalendarEventNoticeStack> {
       setState(_open.clear);
       return;
     }
-    if (latest == null || latest.silent || !latest.isCalendarEvent) return;
+    if (latest == null || latest.silent || !latest.isCalendarReminder) return;
     setState(() {
       _open.removeWhere((item) => item.id == latest.id);
       _open.add(latest);

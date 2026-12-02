@@ -1,11 +1,13 @@
 enum MailInboxFilter {
   all,
+  unread,
   toMe,
   flagged,
   mentions;
 
   String get apiValue => switch (this) {
     MailInboxFilter.all => 'all',
+    MailInboxFilter.unread => 'unread',
     MailInboxFilter.toMe => 'to_me',
     MailInboxFilter.flagged => 'flagged',
     MailInboxFilter.mentions => 'mentions',
@@ -13,6 +15,7 @@ enum MailInboxFilter {
 
   String get label => switch (this) {
     MailInboxFilter.all => 'Все',
+    MailInboxFilter.unread => 'Непрочтенные',
     MailInboxFilter.toMe => 'Мне',
     MailInboxFilter.flagged => 'Помеченные',
     MailInboxFilter.mentions => 'Упоминания',

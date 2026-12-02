@@ -405,6 +405,7 @@ class _NotificationTile extends StatelessWidget {
       case AppNotificationCategory.mailUpdated:
         return DdtIcons.mail;
       case AppNotificationCategory.calendarUpdated:
+      case AppNotificationCategory.calendarReminder:
         return DdtIcons.calendar;
       case AppNotificationCategory.taskAssigned:
       case AppNotificationCategory.taskUpdated:

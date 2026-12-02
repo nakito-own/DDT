@@ -299,9 +299,16 @@ class DdtTheme {
     return brightness == Brightness.dark ? 0.85 : 1.0;
   }
 
+  /// Заливка карточек. Как у виджетов дашборда.
+  static const double cardTintOpacityLight = 0.75;
+  static const double cardTintOpacityDark = 0.36;
+
+  static double cardTintOpacity(BuildContext context) =>
+      _isDark(context) ? cardTintOpacityDark : cardTintOpacityLight;
+
   static Color shellSurfaceColor(BuildContext context) => _isDark(context)
-      ? darkSurface.withValues(alpha: 0.88)
-      : lightSurface.withValues(alpha: 0.74);
+      ? darkSurface.withValues(alpha: cardTintOpacityDark)
+      : lightSurface.withValues(alpha: cardTintOpacityLight);
 
   static Color shellSurfaceBorderColor(BuildContext context) {
     return _isDark(context)
@@ -360,8 +367,10 @@ class DdtTheme {
     final isDark = _isDark(context);
     final resolvedRadius = BorderRadius.circular(borderRadius.r);
     final fill = isDark
-        ? darkSurface.withValues(alpha: backgroundOpacity ?? 0.86)
-        : lightSurface.withValues(alpha: backgroundOpacity ?? 0.74);
+        ? darkSurface.withValues(alpha: backgroundOpacity ?? cardTintOpacityDark)
+        : lightSurface.withValues(
+            alpha: backgroundOpacity ?? cardTintOpacityLight,
+          );
     final borderColor = isDark
         ? Colors.white.withValues(alpha: 0.17)
         : lightBorderSubtle.withValues(alpha: 0.92);
@@ -411,7 +420,7 @@ class DdtTheme {
     double? width,
     double? height,
     EdgeInsetsGeometry? padding,
-    double blurSigma = 22,
+    double blurSigma = 16,
   }) {
     final isDark = _isDark(context);
     final borderRadiusGeometry = radius;
@@ -564,10 +573,12 @@ class DdtTheme {
             baseNeutral,
             effectiveAccent,
             isDark ? 0.28 : 0.15,
-          )!.withValues(alpha: isDark ? 0.82 : 0.86)
+          )!.withValues(
+            alpha: isDark ? cardTintOpacityDark : cardTintOpacityLight,
+          )
         : (isDark
-              ? darkSurfaceSubtle.withValues(alpha: 0.72)
-              : lightSurfaceSubtle.withValues(alpha: 0.78));
+              ? darkSurfaceSubtle.withValues(alpha: cardTintOpacityDark)
+              : lightSurfaceSubtle.withValues(alpha: cardTintOpacityLight));
     final borderColor = confirmed
         ? effectiveAccent.withValues(alpha: isDark ? 0.48 : 0.32)
         : (isDark ? Colors.white.withValues(alpha: 0.16) : lightBorderSubtle);
@@ -1273,14 +1284,14 @@ class _DdtInteractiveCardSurfaceState
                 ? 0.62
                 : activeHover
                 ? 0.48
-                : 0.36,
+                : DdtTheme.cardTintOpacityDark,
           )
         : DdtTheme.lightSurface.withValues(
             alpha: widget.isDragging
-                ? 0.64
+                ? 0.94
                 : activeHover
-                ? 0.52
-                : 0.40,
+                ? 0.86
+                : DdtTheme.cardTintOpacityLight,
           );
 
     final borderColor = widget.isDragging

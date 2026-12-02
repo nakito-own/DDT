@@ -92,8 +92,7 @@ class NotificationsBloc extends Bloc<NotificationsEvent, NotificationsState> {
     final notification = AppNotification.fromJson(data);
     final keepInInbox =
         !notification.silent &&
-        notification.category != AppNotificationCategory.mailUpdated &&
-        !notification.isCalendarEvent;
+        notification.category != AppNotificationCategory.mailUpdated;
     final updated = keepInInbox ? [notification, ...state.items] : state.items;
     final trimmed = updated.length > 50 ? updated.sublist(0, 50) : updated;
 
@@ -110,6 +109,10 @@ class NotificationsBloc extends Bloc<NotificationsEvent, NotificationsState> {
       _browserNotifications.show(
         title: notification.title,
         body: notification.body,
+        tag: notification.id,
+        timestamp: notification.timestamp,
+        data: notification.toLaunchJson(),
+        opensObject: notification.opensObject,
       );
     }
 

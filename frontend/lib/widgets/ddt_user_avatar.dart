@@ -185,7 +185,7 @@ class _DdtUserAvatarState extends State<DdtUserAvatar> {
             ? Center(
                 child: DdtIcon(
                   DdtIcons.user,
-                  size: widget.size * 0.46,
+                  size: widget.size * 0.66,
                   color: accent,
                   fitParent: true,
                 ),

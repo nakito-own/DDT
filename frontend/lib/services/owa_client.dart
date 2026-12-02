@@ -375,6 +375,7 @@ class OwaClient {
     String messageId, {
     bool markRead = true,
     String? folderId,
+    bool includeMeeting = false,
   }) async {
     if (markRead) {
       await _call('UpdateItem', _markReadBody(messageId));
@@ -386,7 +387,7 @@ class OwaClient {
     }
     final normalized = asMap(item['NormalizedBody']);
     final html = normalized?['Value'] as String?;
-    return mailMessageFromOwaItem(
+    var message = mailMessageFromOwaItem(
       item,
       folderId: folderId,
       body: html ?? item['Preview'] as String? ?? '',
@@ -394,6 +395,34 @@ class OwaClient {
       attachments: attachmentsFromOwaItem(item),
       detailLoaded: true,
     );
+    final incompleteInvite =
+        message.meeting != null && message.meeting!.start == null;
+    final needsMeetingLookup =
+        incompleteInvite ||
+        (message.meeting == null && (includeMeeting || _scheduleHint(item)));
+    if (needsMeetingLookup) {
+      message = await _withMeetingMetadata(message, messageId);
+    }
+    return message;
+  }
+
+  Future<MailMessage> _withMeetingMetadata(
+    MailMessage message,
+    String messageId,
+  ) async {
+    try {
+      final json = await _call('GetItem', _meetingMetaBody(messageId));
+      final item = firstItem(json);
+      if (item == null) return message;
+      final invite = meetingInviteFromOwaItem(item);
+      if (invite == null) return message;
+      final classes = message.itemClasses.isNotEmpty
+          ? message.itemClasses
+          : [if (item['ItemClass'] is String) item['ItemClass'] as String];
+      return message.copyWith(meeting: invite, itemClasses: classes);
+    } catch (_) {
+      return message;
+    }
   }
 
   Future<void> markMessageRead(String messageId) {
@@ -722,6 +751,48 @@ class OwaClient {
       throw Exception('Событие не найдено');
     }
     return calendarEventFromOwaItem(item);
+  }
+
+  Future<String> respondToMeetingRequest(
+    String messageId,
+    CalendarEventResponseAction action,
+  ) async {
+    final typeName = switch (action) {
+      CalendarEventResponseAction.accept => 'AcceptItem:#Exchange',
+      CalendarEventResponseAction.decline => 'DeclineItem:#Exchange',
+      CalendarEventResponseAction.tentative =>
+        'TentativelyAcceptItem:#Exchange',
+    };
+    await _call('CreateItem', {
+      '__type': 'CreateItemJsonRequest:#Exchange',
+      'Header': owaHeader(),
+      'Body': {
+        '__type': 'CreateItemRequest:#Exchange',
+        'MessageDisposition': 'SendAndSaveCopy',
+        'Items': [
+          {
+            '__type': typeName,
+            'ReferenceItemId': {'__type': 'ItemId:#Exchange', 'Id': messageId},
+          },
+        ],
+      },
+    });
+    try {
+      final json = await _call('GetItem', _meetingMetaBody(messageId));
+      final item = firstItem(json);
+      final response = item == null ? null : _responseType(item);
+      if (response != null &&
+          response != 'NoResponseReceived' &&
+          response != 'Unknown' &&
+          response != 'None') {
+        return response;
+      }
+    } catch (_) {}
+    return switch (action) {
+      CalendarEventResponseAction.accept => 'Accept',
+      CalendarEventResponseAction.decline => 'Decline',
+      CalendarEventResponseAction.tentative => 'Tentative',
+    };
   }
 
   Future<List<CalendarPerson>> searchCalendarPeople(
@@ -1259,6 +1330,55 @@ String? personNameOf(dynamic value) {
   return email.trim();
 }
 
+bool _scheduleHint(Map<String, dynamic> item) {
+  final type = item['__type']?.toString() ?? '';
+  if (type.contains('MeetingRequest') || type.contains('MeetingCancellation')) {
+    return true;
+  }
+  final itemClass = item['ItemClass']?.toString() ?? '';
+  return isMailMeetingClass(itemClass);
+}
+
+MailMeetingInvite? meetingInviteFromOwaItem(Map<String, dynamic> item) {
+  final type = item['__type']?.toString() ?? '';
+  final itemClass = item['ItemClass']?.toString() ?? '';
+  final MailMeetingKind kind;
+  if (type.contains('MeetingCancellation') ||
+      itemClass.startsWith('IPM.Schedule.Meeting.Canceled')) {
+    kind = MailMeetingKind.canceled;
+  } else if (type.contains('MeetingRequest') ||
+      itemClass.startsWith('IPM.Schedule.Meeting.Request')) {
+    kind = MailMeetingKind.request;
+  } else {
+    return null;
+  }
+
+  final requestType = item['MeetingRequestType']?.toString();
+  final responseRequested =
+      item['IsResponseRequested'] != false && requestType != 'Outdated';
+  return MailMeetingInvite(
+    kind: kind,
+    subject: (item['Subject'] as String?)?.trim().isNotEmpty == true
+        ? (item['Subject'] as String).trim()
+        : '(без темы)',
+    start: parseOwaDate(item['Start']),
+    end: parseOwaDate(item['End']),
+    location: locationOf(item['Location']),
+    organizer: personNameOf(item['Organizer']),
+    organizerEmail: personEmailOf(item['Organizer']),
+    responseType: _responseType(item),
+    isOrganizer: item['IsOrganizer'] == true,
+    isCancelled:
+        kind == MailMeetingKind.canceled || item['IsCancelled'] == true,
+    isRecurring: _isRecurringItem(item),
+    responseRequested: responseRequested,
+    calendarItemId: asMap(item['AssociatedCalendarItemId'])?['Id'] as String?,
+    busyStatus: (item['IntendedFreeBusyStatus'] ?? item['LegacyFreeBusyStatus'])
+        ?.toString(),
+    attendees: attendeesFromOwaItem(item),
+  );
+}
+
 MailMessage mailMessageFromOwaItem(
   Map<String, dynamic> item, {
   String? folderId,
@@ -1286,6 +1406,12 @@ MailMessage mailMessageFromOwaItem(
     bodyType: bodyType,
     attachments: attachments,
     detailLoaded: detailLoaded,
+    itemClasses: [
+      if (item['ItemClass'] is String &&
+          (item['ItemClass'] as String).isNotEmpty)
+        item['ItemClass'] as String,
+    ],
+    meeting: meetingInviteFromOwaItem(item),
   );
 }
 
@@ -1323,6 +1449,10 @@ MailMessage mailMessageFromConversation(
     conversationId: asMap(conversation['ConversationId'])?['Id'] as String?,
     messageCount: messageCount < 1 ? 1 : messageCount,
     isFlagged: conversation['FlagStatus'] == 'Flagged',
+    itemClasses: [
+      for (final entry in conversation['ItemClasses'] as List? ?? const [])
+        if (entry is String && entry.isNotEmpty) entry,
+    ],
   );
 }
 
@@ -1668,6 +1798,7 @@ Map<String, dynamic> _emailAddress(String address) => {
 String _mailViewFilter(MailInboxFilter filter) {
   return switch (filter) {
     MailInboxFilter.all => 'All',
+    MailInboxFilter.unread => 'Unread',
     MailInboxFilter.toMe => 'ToOrCcMe',
     MailInboxFilter.flagged => 'Flagged',
     MailInboxFilter.mentions => 'All',
@@ -1729,6 +1860,23 @@ Map<String, dynamic> _getMailItemBody(String messageId) {
         {'__type': 'ItemId:#Exchange', 'Id': messageId},
       ],
       'ShapeName': 'ItemNormalizedBody',
+    },
+  };
+}
+
+Map<String, dynamic> _meetingMetaBody(String messageId) {
+  return {
+    '__type': 'GetItemJsonRequest:#Exchange',
+    'Header': owaHeader('V2017_08_18'),
+    'Body': {
+      '__type': 'GetItemRequest:#Exchange',
+      'ItemShape': {
+        '__type': 'ItemResponseShape:#Exchange',
+        'BaseShape': 'AllProperties',
+      },
+      'ItemIds': [
+        {'__type': 'ItemId:#Exchange', 'Id': messageId},
+      ],
     },
   };
 }
