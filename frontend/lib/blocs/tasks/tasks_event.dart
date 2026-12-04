@@ -137,6 +137,26 @@ final class TasksResponsibleFilterChanged extends TasksEvent {
   List<Object?> get props => [userId];
 }
 
+/// В архиве: null — не фильтровать, true — только архив, false — без архива.
+final class TasksArchiveFilterChanged extends TasksEvent {
+  const TasksArchiveFilterChanged(this.archived);
+
+  final bool? archived;
+
+  @override
+  List<Object?> get props => [archived];
+}
+
+/// Просрочен дедлайн: null — не фильтровать.
+final class TasksOverdueFilterChanged extends TasksEvent {
+  const TasksOverdueFilterChanged(this.overdue);
+
+  final bool? overdue;
+
+  @override
+  List<Object?> get props => [overdue];
+}
+
 /// Период по одной из дат задачи. Оба края null снимают фильтр.
 final class TasksDateFilterChanged extends TasksEvent {
   const TasksDateFilterChanged(this.field, this.start, this.end);

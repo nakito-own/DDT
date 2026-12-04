@@ -352,6 +352,19 @@ class DdtTheme {
     );
   }
 
+  /// Applies [filter] to whatever is already painted behind [child].
+  ///
+  /// The filter has to wrap [child]. A blur placed behind it in a [Stack] does
+  /// not sample the page on web, so the glass turns into a flat tint.
+  static Widget frost({
+    required ImageFilter filter,
+    required Widget child,
+    bool enabled = true,
+  }) {
+    if (!enabled) return child;
+    return BackdropFilter(filter: filter, child: child);
+  }
+
   /// Shell panels (navigation rail, analytics panels, settings cards) use a frosted glass surface.
   static Widget glass({
     required BuildContext context,
@@ -397,7 +410,7 @@ class DdtTheme {
       ),
       child: ClipRRect(
         borderRadius: resolvedRadius,
-        child: BackdropFilter(
+        child: frost(
           filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
           child: Container(
             padding: padding,
@@ -447,7 +460,7 @@ class DdtTheme {
       ),
       child: ClipRRect(
         borderRadius: borderRadiusGeometry,
-        child: BackdropFilter(
+        child: frost(
           filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
           child: Container(
             padding: padding,
@@ -509,7 +522,7 @@ class DdtTheme {
       ),
       child: ClipRRect(
         borderRadius: resolvedRadius,
-        child: BackdropFilter(
+        child: frost(
           filter: ImageFilter.blur(
             sigmaX: blurIntensity,
             sigmaY: blurIntensity,
@@ -554,6 +567,40 @@ class DdtTheme {
     );
   }
 
+  /// Toast and meeting reminders. The blur wraps the plate so it samples the
+  /// page. A filter inside the toast fade only sees that fade's empty layer.
+  static Widget notificationGlass({
+    required BuildContext context,
+    required Widget child,
+    EdgeInsetsGeometry? padding,
+    double blurSigma = 18,
+  }) {
+    final isDark = _isDark(context);
+    final radius = BorderRadius.circular(borderRadius.r);
+    final fill = isDark
+        ? darkWidget.withValues(alpha: cardTintOpacityDark)
+        : lightSurface.withValues(alpha: cardTintOpacityLight);
+    final borderColor = isDark
+        ? Colors.white.withValues(alpha: 0.17)
+        : lightBorderSubtle.withValues(alpha: 0.90);
+
+    return ClipRRect(
+      borderRadius: radius,
+      child: frost(
+        filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
+        child: Container(
+          padding: padding,
+          decoration: BoxDecoration(
+            color: fill,
+            borderRadius: radius,
+            border: Border.all(color: borderColor, width: borderWidth),
+          ),
+          child: child,
+        ),
+      ),
+    );
+  }
+
   static Widget calendarEventGlass({
     required BuildContext context,
     required Widget child,
@@ -585,7 +632,7 @@ class DdtTheme {
 
     Widget content = ClipRRect(
       borderRadius: resolvedRadius,
-      child: BackdropFilter(
+      child: frost(
         filter: ImageFilter.blur(sigmaX: blurIntensity, sigmaY: blurIntensity),
         child: Container(
           padding: padding,
@@ -652,7 +699,7 @@ class DdtTheme {
       ),
       child: ClipRRect(
         borderRadius: resolvedRadius,
-        child: BackdropFilter(
+        child: frost(
           filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
           child: Container(
             decoration: BoxDecoration(

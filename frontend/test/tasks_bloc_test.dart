@@ -228,6 +228,71 @@ void main() {
     );
   });
 
+  test('created date, archive and overdue filters match task fields', () async {
+    final october = DateTime.utc(2026, 10, 10, 12);
+    final api = _BoardApi(
+      [
+        _stored(
+          id: 1,
+          key: 'T-1',
+          title: 'Создана в октябре',
+          createdAt: october,
+          deadline: DateTime.utc(2020, 1, 1),
+        ),
+        _stored(id: 3, key: 'T-3', title: 'Без дедлайна'),
+      ],
+      archived: [
+        _stored(
+          id: 2,
+          key: 'T-2',
+          title: 'В архиве',
+          archive: true,
+          deadline: DateTime.utc(2099, 1, 1),
+        ),
+      ],
+    );
+    final bloc = TasksBloc(api: api);
+    addTearDown(bloc.close);
+
+    bloc.add(const TasksBoardLoadRequested());
+    await bloc.stream.firstWhere((state) => state.allTasks.length == 2);
+
+    bloc.add(
+      TasksDateFilterChanged(
+        TaskDateField.created,
+        DateTime(2026, 10, 1),
+        DateTime(2026, 10, 31),
+      ),
+    );
+    var state = await bloc.stream.firstWhere(
+      (state) => state.dateFilters.createdStart != null,
+    );
+    expect(state.filteredTasks.map((task) => task.id), [1]);
+
+    bloc.add(const TasksDateFilterChanged(TaskDateField.created, null, null));
+    bloc.add(const TasksOverdueFilterChanged(true));
+    state = await bloc.stream.firstWhere(
+      (state) =>
+          state.dateFilters.createdStart == null && state.overdueFilter == true,
+    );
+    expect(state.filteredTasks.map((task) => task.id), [1]);
+
+    bloc.add(const TasksOverdueFilterChanged(null));
+    bloc.add(const TasksArchiveFilterChanged(false));
+    state = await bloc.stream.firstWhere(
+      (state) => state.overdueFilter == null && state.archiveFilter == false,
+    );
+    expect(state.filteredTasks.map((task) => task.id), unorderedEquals([1, 3]));
+
+    bloc.add(const TasksArchiveFilterChanged(true));
+    state = await bloc.stream.firstWhere(
+      (state) =>
+          state.archiveFilter == true &&
+          state.allTasks.any((task) => task.id == 2),
+    );
+    expect(state.filteredTasks.map((task) => task.id), [2]);
+  });
+
   test('parent assignment updates the other task immediately', () async {
     final parent = _stored(id: 1, key: 'T-1', title: 'Родитель');
     final child = _stored(id: 2, key: 'T-2', title: 'Потомок');
@@ -320,6 +385,8 @@ Task _stored({
   DateTime? timeEnd,
   DateTime? deadline,
   DateTime? updatedAt,
+  DateTime? createdAt,
+  bool archive = false,
   int? authorId,
   int? executorId,
   int? responsibleId,
@@ -334,6 +401,8 @@ Task _stored({
     timeEnd: timeEnd,
     deadline: deadline,
     updatedAt: updatedAt,
+    createdAt: createdAt,
+    archive: archive,
     authorId: authorId,
     executorId: executorId,
     responsibleId: responsibleId,
@@ -341,9 +410,10 @@ Task _stored({
 }
 
 class _BoardApi extends TasksApi {
-  _BoardApi(this.tasks);
+  _BoardApi(this.tasks, {this.archived = const []});
 
   final List<Task> tasks;
+  final List<Task> archived;
   Map<String, dynamic> lastBody = const {};
 
   @override
@@ -354,6 +424,9 @@ class _BoardApi extends TasksApi {
 
   @override
   Future<List<Task>> fetchTasks() async => tasks;
+
+  @override
+  Future<List<Task>> fetchArchivedTasks() async => archived;
 
   @override
   Future<Task> updateTask(String taskRef, Map<String, dynamic> body) async {

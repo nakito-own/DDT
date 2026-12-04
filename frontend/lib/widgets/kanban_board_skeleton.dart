@@ -87,7 +87,7 @@ class _SkeletonColumn extends StatelessWidget {
 
     return ClipRRect(
       borderRadius: DdtTheme.radius,
-      child: BackdropFilter(
+      child: DdtTheme.frost(
         filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
         child: Container(
           padding: EdgeInsets.all(DdtTheme.spacing.w),

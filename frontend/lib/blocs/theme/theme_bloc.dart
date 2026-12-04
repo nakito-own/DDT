@@ -13,10 +13,13 @@ class ThemeBloc extends Bloc<ThemeEvent, ThemeState> {
     on<ThemeLoadRequested>(_onLoadRequested);
     on<ThemeToggleRequested>(_onToggleRequested);
     on<ThemeSnowChanged>(_onSnowChanged);
+    on<ThemeBackdropChanged>(_onBackdropChanged);
   }
 
   static const _storageKey = 'theme_mode';
   static const _snowKey = 'snow_enabled';
+  static const _lightBackdropKey = 'backdrop_light';
+  static const _darkBackdropKey = 'backdrop_dark';
 
   final GetStorage _storage;
 
@@ -24,7 +27,29 @@ class ThemeBloc extends Bloc<ThemeEvent, ThemeState> {
     final saved = _storage.read<String>(_storageKey);
     final mode = saved == 'dark' ? ThemeMode.dark : ThemeMode.light;
     final snow = _storage.read<bool>(_snowKey);
-    emit(state.copyWith(mode: mode, snowEnabled: snow ?? true));
+    emit(
+      state.copyWith(
+        mode: mode,
+        snowEnabled: snow ?? true,
+        lightBackdrop: _storage.read<String>(_lightBackdropKey),
+        darkBackdrop: _storage.read<String>(_darkBackdropKey),
+      ),
+    );
+  }
+
+  void _onBackdropChanged(
+    ThemeBackdropChanged event,
+    Emitter<ThemeState> emit,
+  ) {
+    _storage.write(
+      event.isDark ? _darkBackdropKey : _lightBackdropKey,
+      event.value,
+    );
+    emit(
+      event.isDark
+          ? state.copyWith(darkBackdrop: event.value)
+          : state.copyWith(lightBackdrop: event.value),
+    );
   }
 
   void _onSnowChanged(ThemeSnowChanged event, Emitter<ThemeState> emit) {

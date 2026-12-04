@@ -260,6 +260,7 @@ class _KanbanBoardPageState extends State<KanbanBoardPage> {
   }
 
   Widget _plainKanbanList(TaskStatus status) {
+    final readOnly = context.read<TasksBloc>().readOnly;
     return _KanbanTaskList(
       key: ValueKey('plain-$status'),
       status: status,
@@ -269,6 +270,7 @@ class _KanbanBoardPageState extends State<KanbanBoardPage> {
       placeholderHeight: 0,
       taskCardKey: _taskCardKey,
       enableDrag: false,
+      allowArchive: !readOnly,
       padding: EdgeInsets.only(
         top: _underAppBar(context) + _kCompactKanbanListTopInset.h,
         bottom:
@@ -284,7 +286,9 @@ class _KanbanBoardPageState extends State<KanbanBoardPage> {
   }
 
   Widget _kanbanColumn(TaskStatus status) {
+    final readOnly = context.read<TasksBloc>().readOnly;
     return _KanbanColumn(
+      readOnly: readOnly,
       key: ValueKey(status),
       status: status,
       tasks: _columnTasks(status),
@@ -593,6 +597,7 @@ class _KanbanColumn extends StatefulWidget {
     required this.onAddTask,
     required this.onArchiveTask,
     required this.onOpenTask,
+    this.readOnly = false,
   });
 
   final TaskStatus status;
@@ -612,6 +617,7 @@ class _KanbanColumn extends StatefulWidget {
   final void Function(TaskStatus status) onAddTask;
   final Future<void> Function(Task task, TaskStatus status) onArchiveTask;
   final void Function(Task task) onOpenTask;
+  final bool readOnly;
 
   @override
   State<_KanbanColumn> createState() => _KanbanColumnState();
@@ -670,7 +676,7 @@ class _KanbanColumnState extends State<_KanbanColumn> {
                 // would hide the page backdrop, and the cards would paint
                 // as a flat fill.
                 Positioned.fill(
-                  child: BackdropFilter(
+                  child: DdtTheme.frost(
                     filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
                     child: DecoratedBox(
                       decoration: BoxDecoration(
@@ -703,7 +709,7 @@ class _KanbanColumnState extends State<_KanbanColumn> {
                           top: _kKanbanColumnListTopInset.h,
                           bottom: _kKanbanColumnBottomFadeHeight.h,
                           child: DragTarget<Task>(
-                          onWillAcceptWithDetails: (_) => true,
+                          onWillAcceptWithDetails: (_) => !widget.readOnly,
                           onMove: (details) {
                             _setDragOver(true);
                             widget.onDropPreview(
@@ -746,6 +752,8 @@ class _KanbanColumnState extends State<_KanbanColumn> {
                                 onDragEnd: widget.onDragEnd,
                                 onArchiveTask: widget.onArchiveTask,
                                 onOpenTask: widget.onOpenTask,
+                                enableDrag: !widget.readOnly,
+                                allowArchive: !widget.readOnly,
                               ),
                             );
                           },
@@ -770,6 +778,7 @@ class _KanbanColumnState extends State<_KanbanColumn> {
                         status: widget.status,
                         taskCount: widget.tasks.length,
                         onAddTask: widget.onAddTask,
+                        showAdd: !widget.readOnly,
                       ),
                     ),
                   ),
@@ -868,11 +877,13 @@ class _KanbanColumnHeader extends StatelessWidget {
     required this.status,
     required this.taskCount,
     required this.onAddTask,
+    this.showAdd = true,
   });
 
   final TaskStatus status;
   final int taskCount;
   final void Function(TaskStatus status) onAddTask;
+  final bool showAdd;
 
   @override
   Widget build(BuildContext context) {
@@ -929,17 +940,19 @@ class _KanbanColumnHeader extends StatelessWidget {
             ),
           ),
         ),
-        SizedBox(width: 6.w),
-        IconButton(
-          tooltip: 'Добавить задачу',
-          onPressed: () => onAddTask(status),
-          icon: DdtIcon(
-            DdtIcons.add,
-            size: 16.sp,
-            color: DdtTheme.textSecondary(context),
+        if (showAdd) ...[
+          SizedBox(width: 6.w),
+          IconButton(
+            tooltip: 'Добавить задачу',
+            onPressed: () => onAddTask(status),
+            icon: DdtIcon(
+              DdtIcons.add,
+              size: 16.sp,
+              color: DdtTheme.textSecondary(context),
+            ),
+            visualDensity: VisualDensity.compact,
           ),
-          visualDensity: VisualDensity.compact,
-        ),
+        ],
       ],
     );
   }
@@ -956,6 +969,7 @@ class _KanbanTaskList extends StatefulWidget {
     required this.taskCardKey,
     this.padding = EdgeInsets.zero,
     this.enableDrag = true,
+    this.allowArchive = true,
     required this.onRegisterCardSize,
     required this.onDragStarted,
     required this.onDragEnd,
@@ -971,6 +985,7 @@ class _KanbanTaskList extends StatefulWidget {
   final GlobalKey Function(TaskStatus status, int taskId) taskCardKey;
   final EdgeInsets padding;
   final bool enableDrag;
+  final bool allowArchive;
   final void Function(int taskId, Size size) onRegisterCardSize;
   final void Function(TaskStatus status, int taskId) onDragStarted;
   final Future<void> Function(Task task, DraggableDetails details) onDragEnd;
@@ -1102,7 +1117,9 @@ class _KanbanTaskListState extends State<_KanbanTaskList> {
       onSizeChanged: (size) => widget.onRegisterCardSize(task.id, size),
       onDragStarted: () => widget.onDragStarted(widget.status, task.id),
       onDragEnd: (details) => widget.onDragEnd(task, details),
-      onArchive: () => widget.onArchiveTask(task, widget.status),
+      onArchive: widget.allowArchive
+          ? () => widget.onArchiveTask(task, widget.status)
+          : null,
       onTap: () => widget.onOpenTask(task),
       enableDrag: widget.enableDrag,
     );
@@ -1174,7 +1191,7 @@ class _DraggableTaskCard extends StatefulWidget {
   final ValueChanged<Size> onSizeChanged;
   final VoidCallback onDragStarted;
   final ValueChanged<DraggableDetails> onDragEnd;
-  final VoidCallback onArchive;
+  final VoidCallback? onArchive;
   final VoidCallback onTap;
   final bool enableDrag;
 

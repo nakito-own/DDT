@@ -22,6 +22,12 @@ enum TasksViewMode {
     TasksViewMode.gantt => RoutePaths.spaceGanttFor(spaceKey),
   };
 
+  String routePathForOwner(String ownerKey) => switch (this) {
+    TasksViewMode.kanban => RoutePaths.sharedKanbanFor(ownerKey),
+    TasksViewMode.list => RoutePaths.sharedListFor(ownerKey),
+    TasksViewMode.gantt => RoutePaths.sharedGanttFor(ownerKey),
+  };
+
   static TasksViewMode _board = TasksViewMode.list;
 
   /// Режим доски по адресу. Карточка и создание задачи адреса доски не имеют,

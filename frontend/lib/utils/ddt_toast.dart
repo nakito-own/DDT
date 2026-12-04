@@ -51,7 +51,7 @@ abstract final class DdtToast {
                 ),
               ],
             ),
-            child: DdtTheme.taskCardGlass(
+            child: DdtTheme.notificationGlass(
               context: context,
               padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 12.h),
               child: Semantics(

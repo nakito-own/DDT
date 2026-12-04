@@ -85,11 +85,13 @@ final class AnalyticsDashboardSourceChanged extends AnalyticsEvent {
   const AnalyticsDashboardSourceChanged({
     required this.kind,
     this.spaceId,
+    this.ownerId,
   });
 
   final AnalyticsDashboardKind kind;
   final int? spaceId;
+  final int? ownerId;
 
   @override
-  List<Object?> get props => [kind, spaceId];
+  List<Object?> get props => [kind, spaceId, ownerId];
 }

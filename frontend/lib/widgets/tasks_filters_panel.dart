@@ -225,6 +225,8 @@ class _TasksFiltersPanelState extends State<TasksFiltersPanel> {
         state.executorFilter != null ||
         state.responsibleFilter != null ||
         state.dateFilters.isActive ||
+        state.archiveFilter != null ||
+        state.overdueFilter != null ||
         state.sortOption != TasksSortOption.deadlineAsc ||
         state.showArchived;
   }
@@ -250,6 +252,8 @@ class _TasksFiltersPanelState extends State<TasksFiltersPanel> {
           previous.executorFilter != current.executorFilter ||
           previous.responsibleFilter != current.responsibleFilter ||
           previous.dateFilters != current.dateFilters ||
+          previous.archiveFilter != current.archiveFilter ||
+          previous.overdueFilter != current.overdueFilter ||
           previous.sortOption != current.sortOption ||
           previous.showArchived != current.showArchived ||
           previous.taskTypes != current.taskTypes ||
@@ -288,8 +292,6 @@ class _TasksFiltersPanelState extends State<TasksFiltersPanel> {
         final selectedType = {
           if (state.typeFilter != null) '${state.typeFilter}' else '',
         };
-
-        final inSpace = context.read<TasksBloc>().spaceKey?.isNotEmpty ?? false;
 
         final sortOptions = [
           for (final option in TasksSortOption.values)
@@ -414,38 +416,50 @@ class _TasksFiltersPanelState extends State<TasksFiltersPanel> {
               ),
             for (final field in state.queueFields)
               if (field.id != null) _fieldFilter(context, state, field),
-            if (inSpace) ...[
-              _PersonFilterField(
-                label: 'Автор',
-                emptyLabel: 'Все авторы',
-                userId: state.authorFilter,
-                onChanged: (userId) => context.read<TasksBloc>().add(
-                  TasksAuthorFilterChanged(userId),
-                ),
+            _PersonFilterField(
+              label: 'Исполнитель',
+              emptyLabel: 'Все исполнители',
+              userId: state.executorFilter,
+              onChanged: (userId) => context.read<TasksBloc>().add(
+                TasksExecutorFilterChanged(userId),
               ),
-              _PersonFilterField(
-                label: 'Исполнитель',
-                emptyLabel: 'Все исполнители',
-                userId: state.executorFilter,
-                onChanged: (userId) => context.read<TasksBloc>().add(
-                  TasksExecutorFilterChanged(userId),
-                ),
+            ),
+            _PersonFilterField(
+              label: 'Автор',
+              emptyLabel: 'Все авторы',
+              userId: state.authorFilter,
+              onChanged: (userId) => context.read<TasksBloc>().add(
+                TasksAuthorFilterChanged(userId),
               ),
-              _PersonFilterField(
-                label: 'Ответственный',
-                emptyLabel: 'Все ответственные',
-                userId: state.responsibleFilter,
-                onChanged: (userId) => context.read<TasksBloc>().add(
-                  TasksResponsibleFilterChanged(userId),
-                ),
+            ),
+            _PersonFilterField(
+              label: 'Ответственный',
+              emptyLabel: 'Все ответственные',
+              userId: state.responsibleFilter,
+              onChanged: (userId) => context.read<TasksBloc>().add(
+                TasksResponsibleFilterChanged(userId),
               ),
-              for (final field in TaskDateField.values)
-                _DateFilterField(
-                  field: field,
-                  start: state.dateFilters.bounds(field).$1,
-                  end: state.dateFilters.bounds(field).$2,
-                ),
-            ],
+            ),
+            for (final field in TaskDateField.values)
+              _DateFilterField(
+                field: field,
+                start: state.dateFilters.bounds(field).$1,
+                end: state.dateFilters.bounds(field).$2,
+              ),
+            _YesNoFilterField(
+              label: 'В архиве',
+              value: state.archiveFilter,
+              onChanged: (value) => context.read<TasksBloc>().add(
+                TasksArchiveFilterChanged(value),
+              ),
+            ),
+            _YesNoFilterField(
+              label: 'Просрочен дедлайн',
+              value: state.overdueFilter,
+              onChanged: (value) => context.read<TasksBloc>().add(
+                TasksOverdueFilterChanged(value),
+              ),
+            ),
             DdtSectionSidebarField(
               label: 'Сортировка',
               child: DdtSearchableFilterDropdown(
@@ -629,7 +643,7 @@ class _DateFilterField extends StatelessWidget {
                 start: start,
                 end: end,
                 firstDate: DateTime(today.year - 5),
-                lastDate: DateTime(today.year, today.month, today.day),
+                lastDate: DateTime(today.year + 5, today.month, today.day),
                 onApply: (nextStart, nextEnd) {
                   context.read<TasksBloc>().add(
                     TasksDateFilterChanged(field, nextStart, nextEnd),
@@ -654,6 +668,50 @@ String _dateFilterLabel(DateTime? start, DateTime? end) {
     return from;
   }
   return '$from — ${formatTaskDate(end)}';
+}
+
+class _YesNoFilterField extends StatelessWidget {
+  const _YesNoFilterField({
+    required this.label,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final String label;
+  final bool? value;
+  final ValueChanged<bool?> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final key = switch (value) {
+      true => 'yes',
+      false => 'no',
+      null => '',
+    };
+    return DdtSectionSidebarField(
+      label: label,
+      child: DdtSearchableFilterDropdown(
+        summary: switch (key) {
+          'yes' => 'Да',
+          'no' => 'Нет',
+          _ => 'Все',
+        },
+        active: value != null,
+        multi: false,
+        options: const [
+          DdtFilterOption(key: '', label: 'Все'),
+          DdtFilterOption(key: 'yes', label: 'Да'),
+          DdtFilterOption(key: 'no', label: 'Нет'),
+        ],
+        selected: {key},
+        onSelected: (selected) => onChanged(switch (selected) {
+          'yes' => true,
+          'no' => false,
+          _ => null,
+        }),
+      ),
+    );
+  }
 }
 
 class _ShowArchivedSwitch extends StatelessWidget {

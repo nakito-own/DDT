@@ -5,7 +5,9 @@ import 'dart:ui';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../blocs/theme/theme_bloc.dart';
 import '../config/login_background_config.dart';
 import '../theme/ddt_theme.dart';
 import 'login_background_host.dart';
@@ -22,34 +24,10 @@ class LoginBackground extends StatefulWidget {
 }
 
 class _LoginBackgroundState extends State<LoginBackground> {
-  static String? _sharedLightNetworkUrl;
-  static String? _sharedDarkNetworkUrl;
-  static bool _sharedUrlsReady = false;
+  static final Set<String> _preloaded = {};
 
-  late final String? _lightNetworkUrl;
-  late final String? _darkNetworkUrl;
-
-  @override
-  void initState() {
-    super.initState();
-    _ensureSharedUrls();
-    _lightNetworkUrl = _sharedLightNetworkUrl;
-    _darkNetworkUrl = _sharedDarkNetworkUrl;
-  }
-
-  static void _ensureSharedUrls() {
-    if (_sharedUrlsReady) return;
-    _sharedUrlsReady = true;
-    _sharedLightNetworkUrl = LoginBackgroundConfig.pickRandomNetworkUrl(
-      isDark: false,
-    );
-    _sharedDarkNetworkUrl = LoginBackgroundConfig.pickRandomNetworkUrl(
-      isDark: true,
-    );
-    final light = _sharedLightNetworkUrl;
-    final dark = _sharedDarkNetworkUrl;
-    if (light != null) LoginBackgroundHost.preload(light);
-    if (dark != null) LoginBackgroundHost.preload(dark);
+  void _preload(String url) {
+    if (_preloaded.add(url)) LoginBackgroundHost.preload(url);
   }
 
   @override
@@ -62,8 +40,13 @@ class _LoginBackgroundState extends State<LoginBackground> {
 
   Widget _buildBackground(BuildContext context) {
     final assetPath = LoginBackgroundConfig.assetPath;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final networkUrl = isDark ? _darkNetworkUrl : _lightNetworkUrl;
+    final themeState = context.watch<ThemeBloc>().state;
+    final isDark = themeState.isDarkMode;
+    final networkUrl = LoginBackgroundConfig.resolveUrl(
+      isDark: isDark,
+      stored: themeState.backdropFor(isDark),
+    );
+    if (networkUrl != null) _preload(networkUrl);
     final failed = LoginBackgroundHost.failedUrl.value == networkUrl;
     final sigma = widget.appBackdrop
         ? (isDark
@@ -73,16 +56,26 @@ class _LoginBackgroundState extends State<LoginBackground> {
     final scale = widget.appBackdrop ? 1.22 : 1.06;
 
     LoginBackgroundHost.sync(
-      url: failed ? null : networkUrl,
+      url: networkUrl == null || failed ? null : networkUrl,
       blurSigma: sigma,
       scale: scale,
     );
+    if (networkUrl == null) {
+      return ColoredBox(
+        color: isDark ? DdtTheme.darkBackground : DdtTheme.lightBackground,
+      );
+    }
+    if (kIsWeb && !failed) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        LoginBackgroundHost.passPointersThrough();
+      });
+    }
 
-    final showWebPhoto = kIsWeb && networkUrl != null && !failed;
+    final showWebPhoto = kIsWeb && !failed;
     final showFlutterPhoto = !showWebPhoto;
     final photo = !showFlutterPhoto
         ? const SizedBox.expand()
-        : networkUrl != null && !failed
+        : !failed
         ? _NetworkBackgroundImage(url: networkUrl)
         : assetPath.isNotEmpty
         ? _AssetBackgroundImage(path: assetPath)
@@ -326,7 +319,11 @@ class _SettledBlurState extends State<_SettledBlur> {
         final dpr = MediaQuery.devicePixelRatioOf(context);
         final ready = _matches(size, dpr) && !_capturing;
         final showLive = !ready && (_frozen == null || _capturing || _urgent);
-        if (!ready && !_capturing && !_captureQueued && _sourceReady && size.isFinite) {
+        if (!ready &&
+            !_capturing &&
+            !_captureQueued &&
+            _sourceReady &&
+            size.isFinite) {
           _captureQueued = true;
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (!mounted) return;

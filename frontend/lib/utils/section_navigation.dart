@@ -15,7 +15,10 @@ void openAppSection(BuildContext context, AppSection section) {
       final location = GoRouterState.of(context).uri.path;
       final mode =
           TasksViewMode.boardModeFromRoute(location) ?? tasks.state.viewMode;
-      context.go(mode.routePath);
+      final ownerKey = RoutePaths.sharedOwnerKeyFromLocation(location);
+      context.go(
+        ownerKey == null ? mode.routePath : mode.routePathForOwner(ownerKey),
+      );
     case AppSection.space:
       final location = GoRouterState.of(context).uri.path;
       final onSpace = AppSection.fromRoute(location) == AppSection.space;

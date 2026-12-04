@@ -6,8 +6,16 @@ import 'package:ddt_frontend/widgets/calendar_event_notice.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:toastification/toastification.dart';
 
 void main() {
+  tearDown(() {
+    for (final manager in toastification.managers.values) {
+      manager.notifications.clear();
+      manager.overlayEntry = null;
+    }
+  });
+
   setUpAll(() {
     AppColors.initialize(
       primary: const Color(0xFF5279C7),
@@ -31,7 +39,7 @@ void main() {
         'event': 'notification',
         'data': {
           'id': 'cal-1',
-          'category': 'calendar_updated',
+          'category': 'calendar_reminder',
           'title': 'Событие «Планёрка» назначено на 15:00',
           'body': 'Переговорка',
           'timestamp': '2026-12-01T12:00:00Z',
@@ -49,18 +57,20 @@ void main() {
     );
     await tester.pump();
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
 
     expect(find.text('Планёрка'), findsOneWidget);
     expect(find.text('Повестка'), findsOneWidget);
     expect(find.text('Обсудить релиз и сроки'), findsOneWidget);
     expect(find.text('Подключиться'), findsOneWidget);
-    expect(bloc.state.items, isEmpty);
+    expect(bloc.state.items, hasLength(1));
 
     await tester.pump(const Duration(seconds: 8));
     expect(find.text('Планёрка'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Закрыть'));
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 700));
     expect(find.text('Планёрка'), findsNothing);
   });
 

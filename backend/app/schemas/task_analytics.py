@@ -9,6 +9,7 @@ from app.schemas.analytics import AnalyticsQueryResponse
 class TaskAnalyticsQueryRequest(BaseModel):
     scope: Literal["personal", "space"]
     space_id: int | None = None
+    owner_id: int | None = None
     date_column: str | None = None
     period_start: date | None = None
     period_end: date | None = None
