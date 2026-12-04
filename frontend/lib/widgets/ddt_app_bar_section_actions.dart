@@ -16,7 +16,9 @@ import '../models/space.dart';
 import '../models/tasks_view_mode.dart';
 import '../router/route_paths.dart';
 import '../screens/notes_page.dart';
+import '../models/task_access.dart';
 import '../services/spaces_api.dart';
+import '../services/task_access_api.dart';
 import '../theme/ddt_theme.dart';
 import 'ddt_adaptive.dart';
 import 'ddt_context_menu.dart';
@@ -221,20 +223,95 @@ class _NotesAppBarActions extends StatelessWidget {
   }
 }
 
-class _TasksAppBarActions extends StatelessWidget {
+class _TasksAppBarActions extends StatefulWidget {
   const _TasksAppBarActions();
+
+  @override
+  State<_TasksAppBarActions> createState() => _TasksAppBarActionsState();
+}
+
+class _TasksAppBarActionsState extends State<_TasksAppBarActions> {
+  List<SharedTaskQueue> _queues = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    taskAccessRevision.addListener(_loadQueues);
+    _loadQueues();
+  }
+
+  @override
+  void dispose() {
+    taskAccessRevision.removeListener(_loadQueues);
+    super.dispose();
+  }
+
+  Future<void> _loadQueues() async {
+    try {
+      final queues = await taskAccessApi.fetchSharedQueues();
+      if (!mounted) return;
+      setState(() => _queues = queues);
+    } catch (_) {
+      // Меню очередей остаётся прежним, пока список не загрузится.
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     // Shell routes expose their own prefix in matchedLocation (`/tasks`),
     // while uri.path is the page that is actually open.
     final location = GoRouterState.of(context).uri.path;
+    final ownerKey = RoutePaths.sharedOwnerKeyFromLocation(location);
     final activeMode = TasksViewMode.fromRoute(location);
     final archiveOpen = RoutePaths.isArchiveRoute(location);
+    final viewingShared = ownerKey != null;
+
+    String boardPath(TasksViewMode mode) => viewingShared
+        ? mode.routePathForOwner(ownerKey)
+        : mode.routePath;
+
+    SharedTaskQueue? selectedQueue;
+    for (final queue in _queues) {
+      if (queue.ownerId.toString() == ownerKey) {
+        selectedQueue = queue;
+        break;
+      }
+    }
 
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
+        if (_queues.isNotEmpty) ...[
+          _AppBarFilterDropdown(
+            width: DdtAdaptive.isCompact(context) ? 148 : 220,
+            label: selectedQueue?.name ?? 'Личные задачи',
+            active: true,
+            options: [
+              const DdtFilterOption(key: 'mine', label: 'Личные задачи'),
+              for (final queue in _queues)
+                DdtFilterOption(
+                  key: queue.ownerId.toString(),
+                  label: queue.name,
+                ),
+            ],
+            selected: {ownerKey ?? 'mine'},
+            emptyLabel: 'Нет очередей',
+            onSelected: (key) {
+              if (key == 'mine') {
+                context.go(
+                  archiveOpen ? RoutePaths.tasksArchive : activeMode.routePath,
+                );
+                return;
+              }
+              context.go(
+                archiveOpen
+                    ? RoutePaths.sharedArchiveFor(key)
+                    : activeMode.routePathForOwner(key),
+              );
+            },
+          ),
+          SizedBox(width: DdtTheme.shellSizeOf(context, 8)),
+        ],
         DdtSegmentedControl<TasksViewMode>(
           segments: const [
             DdtSegmentedControlSegment(
@@ -251,7 +328,7 @@ class _TasksAppBarActions extends StatelessWidget {
             ),
           ],
           selected: archiveOpen ? null : activeMode,
-          onChanged: (mode) => context.go(mode.routePath),
+          onChanged: (mode) => context.go(boardPath(mode)),
         ),
         SizedBox(width: DdtTheme.shellSizeOf(context, 8)),
         _AppBarIconAction(
@@ -259,18 +336,24 @@ class _TasksAppBarActions extends StatelessWidget {
           icon: DdtIcons.archive,
           isActive: archiveOpen,
           glassCircle: true,
-          onPressed: () => context.go(RoutePaths.tasksArchive),
+          onPressed: () => context.go(
+            viewingShared
+                ? RoutePaths.sharedArchiveFor(ownerKey)
+                : RoutePaths.tasksArchive,
+          ),
         ),
-        SizedBox(width: DdtTheme.shellSizeOf(context, 8)),
-        _AppBarIconAction(
-          tooltip: 'Настройки',
-          icon: DdtIcons.settings,
-          isActive: _queueSettingsOpen(context),
-          glassCircle: true,
-          onPressed: _queueSettingsOpen(context)
-              ? null
-              : () => _openQueueSettings(context, RoutePaths.tasksSettings),
-        ),
+        if (!viewingShared) ...[
+          SizedBox(width: DdtTheme.shellSizeOf(context, 8)),
+          _AppBarIconAction(
+            tooltip: 'Настройки',
+            icon: DdtIcons.settings,
+            isActive: _queueSettingsOpen(context),
+            glassCircle: true,
+            onPressed: _queueSettingsOpen(context)
+                ? null
+                : () => _openQueueSettings(context, RoutePaths.tasksSettings),
+          ),
+        ],
       ],
     );
   }
@@ -331,7 +414,7 @@ class _MailAppBarFolderStats extends StatelessWidget {
               message: hasError ? state.inboxQueryErrorMessage! : label,
               child: ClipRRect(
                 borderRadius: radius,
-                child: BackdropFilter(
+                child: DdtTheme.frost(
                   filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
                   child: Container(
                     height: DdtSegmentedControl.barHeight(context),
@@ -532,16 +615,41 @@ class _AnalyticsAppBarActions extends StatefulWidget {
 class _AnalyticsAppBarActionsState extends State<_AnalyticsAppBarActions> {
   static const _dashboardKindStorageKey = 'analytics_dashboard_kind';
   static const _dashboardSpaceIdStorageKey = 'analytics_space_id';
+  static const _dashboardOwnerIdStorageKey = 'analytics_owner_id';
 
   final _storage = GetStorage('ddt_storage');
   late final Future<List<Space>> _spaces = spacesApi.fetchSpaces();
+  List<SharedTaskQueue> _queues = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    taskAccessRevision.addListener(_loadQueues);
+    _loadQueues();
+  }
+
+  @override
+  void dispose() {
+    taskAccessRevision.removeListener(_loadQueues);
+    super.dispose();
+  }
+
+  Future<void> _loadQueues() async {
+    try {
+      final queues = await taskAccessApi.fetchSharedQueues();
+      if (!mounted) return;
+      setState(() => _queues = queues);
+    } catch (_) {}
+  }
 
   String _selectionKey(AnalyticsState state) {
     return switch (state.dashboardKind) {
       AnalyticsDashboardKind.stp => 'stp',
       AnalyticsDashboardKind.stpItsm => 'stp_itsm',
       AnalyticsDashboardKind.krrWorks => 'krr',
-      AnalyticsDashboardKind.tasksPersonal => 'personal',
+      AnalyticsDashboardKind.tasksPersonal => state.ownerId == null
+          ? 'personal'
+          : 'shared:${state.ownerId}',
       AnalyticsDashboardKind.tasksSpace => 'space:${state.spaceId ?? 0}',
     };
   }
@@ -551,7 +659,14 @@ class _AnalyticsAppBarActionsState extends State<_AnalyticsAppBarActions> {
       AnalyticsDashboardKind.stp => AnalyticsDashboardKind.stp.title,
       AnalyticsDashboardKind.stpItsm => AnalyticsDashboardKind.stpItsm.title,
       AnalyticsDashboardKind.krrWorks => 'Версии работ КРР МР',
-      AnalyticsDashboardKind.tasksPersonal => 'Личные задачи',
+      AnalyticsDashboardKind.tasksPersonal => () {
+        final ownerId = state.ownerId;
+        if (ownerId == null) return 'Личные задачи';
+        for (final queue in _queues) {
+          if (queue.ownerId == ownerId) return queue.name;
+        }
+        return state.dashboard?.spaceName ?? 'Личные задачи';
+      }(),
       AnalyticsDashboardKind.tasksSpace => () {
         final id = state.spaceId;
         Space? space;
@@ -571,6 +686,7 @@ class _AnalyticsAppBarActionsState extends State<_AnalyticsAppBarActions> {
     BuildContext context, {
     required AnalyticsDashboardKind kind,
     int? spaceId,
+    int? ownerId,
   }) {
     _storage.write(_dashboardKindStorageKey, kind.storageKey);
     if (kind == AnalyticsDashboardKind.tasksSpace) {
@@ -578,8 +694,17 @@ class _AnalyticsAppBarActionsState extends State<_AnalyticsAppBarActions> {
     } else {
       _storage.remove(_dashboardSpaceIdStorageKey);
     }
+    if (kind == AnalyticsDashboardKind.tasksPersonal && ownerId != null) {
+      _storage.write(_dashboardOwnerIdStorageKey, ownerId);
+    } else {
+      _storage.remove(_dashboardOwnerIdStorageKey);
+    }
     context.read<AnalyticsBloc>().add(
-      AnalyticsDashboardSourceChanged(kind: kind, spaceId: spaceId),
+      AnalyticsDashboardSourceChanged(
+        kind: kind,
+        spaceId: spaceId,
+        ownerId: ownerId,
+      ),
     );
   }
 
@@ -589,6 +714,7 @@ class _AnalyticsAppBarActionsState extends State<_AnalyticsAppBarActions> {
       buildWhen: (previous, current) =>
           previous.dashboardKind != current.dashboardKind ||
           previous.spaceId != current.spaceId ||
+          previous.ownerId != current.ownerId ||
           previous.dashboard?.spaceName != current.dashboard?.spaceName,
       builder: (context, state) {
         return FutureBuilder<List<Space>>(
@@ -612,6 +738,11 @@ class _AnalyticsAppBarActionsState extends State<_AnalyticsAppBarActions> {
                 label: 'Версии работ КРР МР',
               ),
               const DdtFilterOption(key: 'personal', label: 'Личные задачи'),
+              for (final queue in _queues)
+                DdtFilterOption(
+                  key: 'shared:${queue.ownerId}',
+                  label: queue.name,
+                ),
               for (final space in spaces)
                 DdtFilterOption(
                   key: 'space:${space.id}',
@@ -646,6 +777,16 @@ class _AnalyticsAppBarActionsState extends State<_AnalyticsAppBarActions> {
                   _selectDashboard(
                     context,
                     kind: AnalyticsDashboardKind.tasksPersonal,
+                  );
+                  return;
+                }
+                if (key.startsWith('shared:')) {
+                  final id = int.tryParse(key.substring('shared:'.length));
+                  if (id == null) return;
+                  _selectDashboard(
+                    context,
+                    kind: AnalyticsDashboardKind.tasksPersonal,
+                    ownerId: id,
                   );
                   return;
                 }
@@ -935,7 +1076,7 @@ class _AppBarIconActionState extends State<_AppBarIconAction> {
             width: diameter,
             height: diameter,
             child: ClipOval(
-              child: BackdropFilter(
+              child: DdtTheme.frost(
                 filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
                 child: DecoratedBox(
                   decoration: BoxDecoration(

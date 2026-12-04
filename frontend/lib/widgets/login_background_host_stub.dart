@@ -11,6 +11,8 @@ class LoginBackgroundHost {
     required double blurSigma,
     required double scale,
   }) {}
+
+  static void passPointersThrough() {}
 }
 
 class WebBackgroundSurface extends StatelessWidget {

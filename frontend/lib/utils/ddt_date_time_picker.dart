@@ -288,7 +288,7 @@ class _DdtDateTimePickerDialogState extends State<_DdtDateTimePickerDialog> {
 
     final card = ClipRRect(
       borderRadius: DdtTheme.radius,
-      child: BackdropFilter(
+      child: DdtTheme.frost(
         filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
         child: Container(
           constraints: BoxConstraints(maxWidth: 360.w),

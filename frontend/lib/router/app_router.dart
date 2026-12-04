@@ -25,6 +25,7 @@ import '../screens/queue_settings_page.dart';
 import '../screens/settings_page.dart';
 import '../screens/task_create_page.dart';
 import '../screens/task_details_page.dart';
+import '../screens/task_invite_page.dart';
 import '../screens/tasks_gantt_page.dart';
 import '../screens/tasks_list_page.dart';
 import '../screens/tasks_shell_page.dart';
@@ -49,10 +50,20 @@ AppRouter createAppRouter(AuthBloc authBloc) {
       final isLoginRoute = state.matchedLocation == RoutePaths.login;
 
       // Неавторизованный пользователь → всегда на логин
-      if (!isAuthenticated && !isLoginRoute) return RoutePaths.login;
+      if (!isAuthenticated && !isLoginRoute) {
+        final path = state.uri.path;
+        if (path.startsWith('/tasks/invite/')) {
+          return '${RoutePaths.login}?next=${Uri.encodeComponent(path)}';
+        }
+        return RoutePaths.login;
+      }
 
       // Авторизованный пользователь на логине → в приложение
-      if (isAuthenticated && isLoginRoute) return RoutePaths.tasksList;
+      if (isAuthenticated && isLoginRoute) {
+        final next = state.uri.queryParameters['next'];
+        if (next != null && next.startsWith('/tasks/invite/')) return next;
+        return RoutePaths.tasksList;
+      }
 
       return null;
     },
@@ -181,6 +192,87 @@ AppRouter createAppRouter(AuthBloc authBloc) {
             ],
           ),
 
+          GoRoute(
+            path: '/tasks/invite/:token',
+            pageBuilder: (context, state) => _buildRestingPage(
+              key: state.pageKey,
+              child: TaskInvitePage(
+                token: state.pathParameters['token'] ?? '',
+              ),
+            ),
+          ),
+          ShellRoute(
+            pageBuilder: (context, state, child) {
+              final ownerKey = state.pathParameters['ownerKey'] ?? '';
+              if (ownerKey.isEmpty) {
+                return const NoTransitionPage(child: _NotFoundPage());
+              }
+              return NoTransitionPage(
+                key: const ValueKey('shared-tasks-shell'),
+                child: SharedTasksHost(
+                  ownerKey: ownerKey,
+                  child: TasksShellPage(child: child),
+                ),
+              );
+            },
+            routes: [
+              GoRoute(
+                path: '/tasks/shared/:ownerKey/list',
+                pageBuilder: (context, state) => _buildRestingPage(
+                  key: state.pageKey,
+                  child: const TasksListPage(),
+                ),
+              ),
+              GoRoute(
+                path: '/tasks/shared/:ownerKey/kanban',
+                pageBuilder: (context, state) => _buildRestingPage(
+                  key: state.pageKey,
+                  child: const KanbanBoardPage(),
+                ),
+              ),
+              GoRoute(
+                path: '/tasks/shared/:ownerKey/gantt',
+                pageBuilder: (context, state) => _buildRestingPage(
+                  key: state.pageKey,
+                  child: const TasksGanttPage(),
+                ),
+              ),
+              GoRoute(
+                path: '/tasks/shared/:ownerKey/archive',
+                pageBuilder: (context, state) {
+                  final ownerKey = state.pathParameters['ownerKey'] ?? '';
+                  return _buildRestingPage(
+                    key: state.pageKey,
+                    child: BlocProvider(
+                      create: (_) => TasksBloc(
+                        api: TasksApi(ownerKey: ownerKey),
+                        archivedOnly: true,
+                      )..add(const TasksBoardLoadRequested()),
+                      child: const TasksListPage(),
+                    ),
+                  );
+                },
+              ),
+              GoRoute(
+                path: '/tasks/shared/:ownerKey/:taskKey',
+                pageBuilder: (context, state) {
+                  final taskKey = state.pathParameters['taskKey'] ?? '';
+                  final ownerKey = state.pathParameters['ownerKey'];
+                  return _buildFullscreenPage(
+                    key: state.pageKey,
+                    child:
+                        taskKey.isEmpty ||
+                            RoutePaths.isReservedTaskSegment(taskKey)
+                        ? const _NotFoundPage()
+                        : TaskDetailsPage(
+                            taskKey: taskKey,
+                            ownerKey: ownerKey,
+                          ),
+                  );
+                },
+              ),
+            ],
+          ),
           GoRoute(
             path: RoutePaths.mail,
             name: RoutePaths.nameMail,

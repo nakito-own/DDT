@@ -206,13 +206,16 @@ class AnalyticsBloc extends Bloc<AnalyticsEvent, AnalyticsState> {
     AnalyticsDashboardSourceChanged event,
     Emitter<AnalyticsState> emit,
   ) async {
-    if (event.kind == state.dashboardKind && event.spaceId == state.spaceId) {
+    if (event.kind == state.dashboardKind &&
+        event.spaceId == state.spaceId &&
+        event.ownerId == state.ownerId) {
       return;
     }
     emit(
       AnalyticsState(
         dashboardKind: event.kind,
         spaceId: event.spaceId,
+        ownerId: event.ownerId,
         isLoading: true,
       ),
     );
@@ -227,6 +230,9 @@ class AnalyticsBloc extends Bloc<AnalyticsEvent, AnalyticsState> {
       return _taskApi.query(
         scope: state.dashboardKind,
         spaceId: state.spaceId,
+        ownerId: state.dashboardKind == AnalyticsDashboardKind.tasksPersonal
+            ? state.ownerId
+            : null,
         filters: state.filters,
         tableLimit: state.tableLimit,
       );

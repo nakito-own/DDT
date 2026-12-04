@@ -16,6 +16,7 @@ class TaskQueueRulesLoader extends StatefulWidget {
   const TaskQueueRulesLoader({
     super.key,
     required this.spaceKey,
+    this.ownerKey,
     required this.fieldValues,
     required this.componentIds,
     required this.notifications,
@@ -27,6 +28,7 @@ class TaskQueueRulesLoader extends StatefulWidget {
   });
 
   final String? spaceKey;
+  final String? ownerKey;
   final List<TaskFieldValue> fieldValues;
   final List<int> componentIds;
   final TaskNotifications notifications;
@@ -52,12 +54,18 @@ class _TaskQueueRulesLoaderState extends State<TaskQueueRulesLoader> {
   @override
   void didUpdateWidget(TaskQueueRulesLoader oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.spaceKey != widget.spaceKey) _load();
+    if (oldWidget.spaceKey != widget.spaceKey ||
+        oldWidget.ownerKey != widget.ownerKey) {
+      _load();
+    }
   }
 
   Future<void> _load() async {
     try {
-      final queue = await TasksApi(spaceKey: widget.spaceKey).fetchQueueSettings();
+      final queue = await TasksApi(
+        spaceKey: widget.spaceKey,
+        ownerKey: widget.ownerKey,
+      ).fetchQueueSettings();
       if (!mounted) return;
       setState(() => _queue = queue);
       widget.onQueue?.call(queue);

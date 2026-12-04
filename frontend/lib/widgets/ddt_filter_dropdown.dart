@@ -266,11 +266,9 @@ class _DdtFilterDropdownAnchorState extends State<DdtFilterDropdownAnchor> {
           borderRadius: widget.frosted
               ? BorderRadius.circular(999)
               : DdtTheme.inputControlBorderRadius,
-          child: BackdropFilter(
-            filter: ImageFilter.blur(
-              sigmaX: widget.frosted ? 12 : 0,
-              sigmaY: widget.frosted ? 12 : 0,
-            ),
+          child: DdtTheme.frost(
+            enabled: widget.frosted,
+            filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
             child: AnimatedContainer(
               duration: DdtTheme.selectionAnimationDuration,
               curve: DdtTheme.selectionAnimationCurve,

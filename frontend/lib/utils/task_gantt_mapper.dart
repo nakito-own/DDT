@@ -138,7 +138,7 @@ class _TaskGanttBar extends StatelessWidget {
 
     Widget bar = ClipRRect(
       borderRadius: radius,
-      child: BackdropFilter(
+      child: DdtTheme.frost(
         filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
         child: Material(
           type: MaterialType.transparency,

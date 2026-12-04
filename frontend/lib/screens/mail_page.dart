@@ -2163,7 +2163,7 @@ class _MailHoverActions extends StatelessWidget {
 
     return ClipRRect(
       borderRadius: DdtTheme.inputControlBorderRadius,
-      child: BackdropFilter(
+      child: DdtTheme.frost(
         filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
         child: Container(
           padding: EdgeInsets.symmetric(horizontal: 2.w, vertical: 1.h),

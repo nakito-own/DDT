@@ -12,6 +12,7 @@ class TaskAnalyticsApi {
   Future<AnalyticsDashboard> query({
     required AnalyticsDashboardKind scope,
     int? spaceId,
+    int? ownerId,
     required AnalyticsFilters filters,
     required int tableLimit,
     int tableOffset = 0,
@@ -21,6 +22,7 @@ class TaskAnalyticsApi {
       body: {
         'scope': scope == AnalyticsDashboardKind.tasksSpace ? 'space' : 'personal',
         if (spaceId != null) 'space_id': spaceId,
+        if (ownerId != null) 'owner_id': ownerId,
         ...filters.toQueryJson(),
         'table_limit': tableLimit,
         'table_offset': tableOffset,

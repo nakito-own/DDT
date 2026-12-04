@@ -805,7 +805,7 @@ class _BusyBlock extends StatelessWidget {
         onTapUp: (details) => onTapUp(details.localPosition.dx),
         child: ClipRRect(
           borderRadius: radius,
-          child: BackdropFilter(
+          child: DdtTheme.frost(
             filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
             child: DecoratedBox(
               decoration: BoxDecoration(

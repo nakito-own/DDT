@@ -7,18 +7,24 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
+import '../blocs/auth/auth_bloc.dart';
 import '../blocs/tasks/tasks_bloc.dart';
 import '../models/queue_settings.dart';
+import '../models/task_access.dart';
 import '../models/task_priority.dart';
 import '../models/task_status.dart';
 import '../models/task_type.dart';
+import '../models/user_profile.dart';
 import '../router/route_paths.dart';
+import '../services/directory_users.dart';
+import '../services/task_access_api.dart';
 import '../services/tasks_api.dart';
 import '../theme/ddt_theme.dart';
 import '../theme/ddt_typography.dart';
 import '../utils/ddt_toast.dart';
 import '../theme/ddt_icons.dart';
 import '../widgets/ddt_app_input.dart';
+import '../widgets/ddt_user_avatar.dart';
 import '../widgets/ddt_checkbox.dart';
 import '../widgets/ddt_filter_dropdown.dart';
 import '../widgets/ddt_icon.dart';
@@ -497,6 +503,11 @@ class _QueueSettingsPageState extends State<QueueSettingsPage> {
             ],
           ),
         ),
+        if (context.read<TasksBloc>().spaceKey == null)
+          const _Section(
+            title: 'Делиться доступом',
+            child: _TaskAccessSection(),
+          ),
         SizedBox(height: 12.h),
       ],
     );
@@ -1042,5 +1053,257 @@ class _FieldEditor extends StatelessWidget {
       default:
         return text;
     }
+  }
+}
+
+class _TaskAccessSection extends StatefulWidget {
+  const _TaskAccessSection();
+
+  @override
+  State<_TaskAccessSection> createState() => _TaskAccessSectionState();
+}
+
+class _TaskAccessSectionState extends State<_TaskAccessSection> {
+  final _linkController = TextEditingController();
+  TaskAccessSettings? _settings;
+  var _loading = true;
+  String? _error;
+  var _adding = false;
+  int? _revokingId;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _linkController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final settings = await taskAccessApi.fetchSettings();
+      if (!mounted) return;
+      _linkController.text = _inviteLink(settings.inviteToken);
+      setState(() {
+        _settings = settings;
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = error.toString().replaceFirst('Exception: ', '');
+      });
+    }
+  }
+
+  String _inviteLink(String token) {
+    return '${Uri.base.origin}/#${RoutePaths.taskInviteFor(token)}';
+  }
+
+  Future<void> _copyLink() async {
+    final link = _linkController.text.trim();
+    if (link.isEmpty) return;
+    await Clipboard.setData(ClipboardData(text: link));
+    if (!mounted) return;
+    DdtToast.show(message: 'Ссылка скопирована', type: ToastType.success);
+  }
+
+  Future<void> _grant(int userId) async {
+    try {
+      final grant = await taskAccessApi.grant(userId);
+      if (!mounted) return;
+      setState(() {
+        final current = _settings;
+        _adding = false;
+        if (current == null) return;
+        final grants = [
+          for (final item in current.grants)
+            if (item.id != grant.id) item,
+          grant,
+        ]..sort(
+          (a, b) => a.label.toLowerCase().compareTo(b.label.toLowerCase()),
+        );
+        _settings = TaskAccessSettings(
+          inviteToken: current.inviteToken,
+          grants: grants,
+        );
+      });
+      notifyTaskAccessChanged();
+    } catch (error) {
+      if (!mounted) return;
+      DdtToast.show(
+        message: error.toString().replaceFirst('Exception: ', ''),
+        type: ToastType.error,
+      );
+    }
+  }
+
+  Future<void> _revoke(TaskAccessGrant grant) async {
+    setState(() => _revokingId = grant.id);
+    try {
+      await taskAccessApi.revoke(grant.id);
+      if (!mounted) return;
+      setState(() {
+        final current = _settings;
+        _revokingId = null;
+        if (current == null) return;
+        _settings = TaskAccessSettings(
+          inviteToken: current.inviteToken,
+          grants: [
+            for (final item in current.grants)
+              if (item.id != grant.id) item,
+          ],
+        );
+      });
+      notifyTaskAccessChanged();
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _revokingId = null);
+      DdtToast.show(
+        message: error.toString().replaceFirst('Exception: ', ''),
+        type: ToastType.error,
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loading) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 8),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+    final error = _error;
+    if (error != null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(error, style: DdtTheme.style(color: DdtTheme.textSecondary(context))),
+          SizedBox(height: 8.h),
+          _AddButton(label: 'Повторить', onPressed: _load),
+        ],
+      );
+    }
+
+    final grants = _settings?.grants ?? const <TaskAccessGrant>[];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DdtAppInput(
+          controller: _linkController,
+          label: 'Ссылка-приглашение',
+          readOnly: true,
+          suffixIcon: DdtIcons.copy,
+          suffixIconOnPressed: _copyLink,
+        ),
+        SizedBox(height: 12.h),
+        for (final grant in grants)
+          Padding(
+            padding: EdgeInsets.only(bottom: 8.h),
+            child: Row(
+              children: [
+                Expanded(
+                  child: DdtAppInput(
+                    key: ValueKey('access-${grant.id}'),
+                    initialValue: grant.label,
+                    readOnly: true,
+                  ),
+                ),
+                _DeleteButton(
+                  onPressed: _revokingId == grant.id
+                      ? null
+                      : () => _revoke(grant),
+                ),
+              ],
+            ),
+          ),
+        if (_adding) ...[
+          Padding(
+            padding: EdgeInsets.only(bottom: 8.h),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _AccessUserDropdown(
+                    excludedIds: {for (final grant in grants) grant.id},
+                    onSelected: _grant,
+                  ),
+                ),
+                _DeleteButton(onPressed: () => setState(() => _adding = false)),
+              ],
+            ),
+          ),
+        ],
+        _AddButton(
+          label: 'Добавить',
+          onPressed: () => setState(() => _adding = true),
+        ),
+      ],
+    );
+  }
+}
+
+class _AccessUserDropdown extends StatelessWidget {
+  const _AccessUserDropdown({
+    required this.excludedIds,
+    required this.onSelected,
+  });
+
+  final Set<int> excludedIds;
+  final ValueChanged<int> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final auth = context.read<AuthBloc>().state;
+    final currentId = auth is AuthAuthenticated ? auth.user.id : null;
+
+    return FutureBuilder<List<UserProfile>>(
+      future: loadDirectoryUsers(),
+      builder: (context, snapshot) {
+        final users = [
+          for (final user in snapshot.data ?? const <UserProfile>[])
+            if (user.id != currentId && !excludedIds.contains(user.id)) user,
+        ];
+        final loading =
+            snapshot.connectionState == ConnectionState.waiting &&
+            (snapshot.data == null || snapshot.data!.isEmpty);
+
+        return DdtSearchableFilterDropdown(
+          summary: loading ? 'Загрузка…' : 'Выберите пользователя',
+          active: false,
+          multi: false,
+          height: DdtTheme.inputControlHeight,
+          emptyLabel: loading ? 'Загрузка…' : 'Нет пользователей',
+          options: [
+            for (final user in users)
+              DdtFilterOption(
+                key: '${user.id}',
+                label: user.label,
+                searchText: '${user.label} ${user.email}',
+                leading: (_) => DdtFilterUserAvatar(
+                  userId: user.id,
+                  email: user.email,
+                  name: user.label,
+                  avatarVersion: user.avatarVersion,
+                ),
+              ),
+          ],
+          selected: const {},
+          onSelected: (key) {
+            final id = int.tryParse(key);
+            if (id != null) onSelected(id);
+          },
+        );
+      },
+    );
   }
 }

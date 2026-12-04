@@ -602,7 +602,7 @@ class DdtMobileDrawerLayer extends StatelessWidget {
             Positioned.fill(
               child: GestureDetector(
                 onTap: onDismiss,
-                child: BackdropFilter(
+                child: DdtTheme.frost(
                   filter: ImageFilter.blur(sigmaX: 14 * t, sigmaY: 14 * t),
                   child: ColoredBox(
                     color: Colors.black.withValues(alpha: 0.32 * t),

@@ -40,11 +40,13 @@ class TaskDetailsPage extends StatefulWidget {
     super.key,
     required this.taskKey,
     this.spaceKey,
+    this.ownerKey,
     this.initialTask,
   });
 
   final String taskKey;
   final String? spaceKey;
+  final String? ownerKey;
 
   /// Already loaded task. A phone sheet has no route extra to read.
   final Task? initialTask;
@@ -124,7 +126,10 @@ class _TaskDetailsPageState extends State<TaskDetailsPage> {
       });
       context.read<TasksBloc>().add(TaskServerSnapshotReceived(task));
       if (_inSheet) return;
-      final canonical = RoutePaths.task(task.key);
+      final ownerKey = widget.ownerKey;
+      final canonical = ownerKey != null && ownerKey.isNotEmpty
+          ? RoutePaths.sharedTask(ownerKey, task.key)
+          : RoutePaths.task(task.key);
       if (task.spaceId == null &&
           task.key.isNotEmpty &&
           GoRouterState.of(context).uri.path != canonical) {
@@ -139,7 +144,13 @@ class _TaskDetailsPageState extends State<TaskDetailsPage> {
     }
   }
 
+  bool get _readOnly {
+    final ownerKey = widget.ownerKey ?? context.read<TasksBloc>().ownerKey;
+    return ownerKey != null && ownerKey.isNotEmpty;
+  }
+
   Future<void> _editTask() async {
+    if (_readOnly) return;
     final task = _task;
     if (task == null) return;
 
@@ -163,6 +174,7 @@ class _TaskDetailsPageState extends State<TaskDetailsPage> {
   }
 
   void _saveParameters(Task updated) {
+    if (_readOnly) return;
     final original = _task;
     if (original == null) return;
     setState(() => _task = updated);
@@ -270,7 +282,7 @@ class _TaskDetailsPageState extends State<TaskDetailsPage> {
         return wide
             ? _WideTaskLayout(
                 task: task,
-                onEdit: _editTask,
+                onEdit: _readOnly ? null : _editTask,
                 onTaskChanged: (updated) {
                   setState(() => _task = updated);
                 },
@@ -289,7 +301,7 @@ class _TaskDetailsPageState extends State<TaskDetailsPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _TaskHeader(task: task, onEdit: _editTask),
+                    _TaskHeader(task: task, onEdit: _readOnly ? null : _editTask),
                     Padding(
                       padding: EdgeInsets.only(
                         left: DdtRoundBackButton.contentLead(20.w),
@@ -327,6 +339,10 @@ class _TaskDetailsPageState extends State<TaskDetailsPage> {
   }
 
   String get _backRoute {
+    final ownerKey = widget.ownerKey;
+    if (ownerKey != null && ownerKey.isNotEmpty) {
+      return RoutePaths.sharedListFor(ownerKey);
+    }
     final spaceKey = widget.spaceKey ?? _task?.spaceKey;
     if (spaceKey != null && spaceKey.isNotEmpty) {
       return RoutePaths.spaceListFor(spaceKey);
@@ -346,7 +362,7 @@ class _WideTaskLayout extends StatefulWidget {
   });
 
   final Task task;
-  final VoidCallback onEdit;
+  final VoidCallback? onEdit;
   final ValueChanged<Task> onTaskChanged;
   final ValueChanged<Task> onParametersChanged;
 
@@ -534,7 +550,7 @@ class _PinnedTaskChrome extends StatelessWidget {
 
   final double topInset;
   final Task task;
-  final VoidCallback onEdit;
+  final VoidCallback? onEdit;
 
   @override
   Widget build(BuildContext context) {
@@ -598,7 +614,7 @@ class _TaskHeader extends StatelessWidget {
   });
 
   final Task task;
-  final VoidCallback onEdit;
+  final VoidCallback? onEdit;
   final bool fullscreen;
 
   @override
@@ -649,13 +665,15 @@ class _TaskHeader extends StatelessWidget {
                 ),
               ),
             ),
-            SizedBox(width: 8.w),
-            Button(
-              text: 'Редактировать',
-              size: ButtonSize.small,
-              onPressed: onEdit,
-              borderRadius: DdtTheme.radius,
-            ),
+            if (onEdit != null) ...[
+              SizedBox(width: 8.w),
+              Button(
+                text: 'Редактировать',
+                size: ButtonSize.small,
+                onPressed: onEdit!,
+                borderRadius: DdtTheme.radius,
+              ),
+            ],
           ],
         ),
         SizedBox(height: 8.h),
@@ -676,7 +694,7 @@ class _FullscreenTaskToolbar extends StatefulWidget {
   const _FullscreenTaskToolbar({required this.task, required this.onEdit});
 
   final Task task;
-  final VoidCallback onEdit;
+  final VoidCallback? onEdit;
 
   @override
   State<_FullscreenTaskToolbar> createState() => _FullscreenTaskToolbarState();
@@ -708,11 +726,14 @@ class _FullscreenTaskToolbarState extends State<_FullscreenTaskToolbar> {
       fontWeight: FontWeight.w500,
       color: DdtTheme.sidePanelTextMuted(context).withValues(alpha: 0.55),
     );
-    final editButton = _TaskMarkButton(
-      icon: DdtIcons.edit,
-      label: 'Редактировать',
-      onPressed: widget.onEdit,
-    );
+    final onEdit = widget.onEdit;
+    final editButton = onEdit == null
+        ? const SizedBox.shrink()
+        : _TaskMarkButton(
+            icon: DdtIcons.edit,
+            label: 'Редактировать',
+            onPressed: onEdit,
+          );
 
     return Row(
       children: [
@@ -827,15 +848,18 @@ Future<void> openTaskDetailsPage(BuildContext context, Task task) {
   if (taskKey.isEmpty) return Future.value();
 
   final taskSpace = task.spaceKey;
+  final bloc = context.read<TasksBloc>();
   final spaceKey = taskSpace != null && taskSpace.isNotEmpty
       ? taskSpace
-      : context.read<TasksBloc>().spaceKey;
+      : bloc.spaceKey;
+  final ownerKey = bloc.ownerKey;
   if (DdtAdaptive.isCompact(context)) {
     return showDdtFullscreenBottomSheet<void>(
       context,
       child: TaskDetailsPage(
         taskKey: taskKey,
         spaceKey: spaceKey,
+        ownerKey: ownerKey,
         initialTask: task,
       ),
     );
@@ -845,6 +869,7 @@ Future<void> openTaskDetailsPage(BuildContext context, Task task) {
       taskKey: taskKey,
       spaceId: task.spaceId,
       spaceKey: spaceKey,
+      ownerKey: ownerKey,
     ),
     extra: task,
   );
@@ -857,6 +882,11 @@ void _leaveTask(BuildContext context, Task task) {
   }
   if (context.canPop()) {
     context.pop();
+    return;
+  }
+  final ownerKey = context.read<TasksBloc>().ownerKey;
+  if (ownerKey != null && ownerKey.isNotEmpty) {
+    context.go(RoutePaths.sharedListFor(ownerKey));
     return;
   }
   final spaceKey = task.spaceKey;
@@ -1242,6 +1272,7 @@ class _TaskParametersPanel extends StatelessWidget {
         ),
         TaskQueueRulesLoader(
           spaceKey: task.spaceKey ?? bloc.spaceKey,
+          ownerKey: bloc.ownerKey,
           showNotifications: false,
           fieldValues: task.fieldValues,
           componentIds: [for (final item in task.components) item.id],

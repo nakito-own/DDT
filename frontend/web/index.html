@@ -86,6 +86,14 @@
       background-color: var(--ddt-bg) !important;
     }
 
+    /* Login photo is a full-window platform view. Leave it out of hit testing
+       so the cursor follows buttons and text fields. */
+    flt-platform-view:has(.ddt-login-background),
+    flt-platform-view:has(.ddt-login-background) * {
+      z-index: auto !important;
+      pointer-events: none !important;
+    }
+
     /* The render surface inside <flutter-view> is sized by the engine in CSS
        pixels derived from the device pixel ratio. Never override it: that is
        what keeps the frame sharp and correctly scaled at fractional browser

@@ -20,6 +20,7 @@ from app.services.dashboard_cache import (
     task_dashboard_cache,
 )
 from app.services.space_service import SpaceNotFoundError, space_service
+from app.services.task_access_service import task_access_service
 from app.services.task_service import task_service
 
 TOP_CHART_LIMIT = 10
@@ -378,8 +379,8 @@ def _filter_rows(
         for key, query in spec.queries.items()
         if query and query.strip()
     }
-    start = spec.period_start.isoformat() if spec.period_start else None
-    end = spec.period_end.isoformat() if spec.period_end else None
+    start = spec.period_start
+    end = spec.period_end
 
     result = []
     for item in normalized:
@@ -390,7 +391,9 @@ def _filter_rows(
             continue
         if start or end:
             day = item["dates"].get(date_column)
-            if not day or (start and day < start) or (end and day > end):
+            if isinstance(day, datetime):
+                day = day.date()
+            if not isinstance(day, date) or (start and day < start) or (end and day > end):
                 continue
         result.append(item)
     return result
@@ -590,9 +593,19 @@ class TaskAnalyticsService:
         scope: str,
         user_id: int,
         space_id: int | None,
+        owner_id: int | None = None,
     ) -> TaskAnalyticsScope:
         if scope == "personal":
-            return TaskAnalyticsScope(kind="tasks_personal", owner_id=user_id)
+            target = owner_id or user_id
+            queue_name = None
+            if target != user_id:
+                task_access_service.require_view(target, user_id)
+                queue_name = task_access_service.queue_name(target)
+            return TaskAnalyticsScope(
+                kind="tasks_personal",
+                owner_id=target,
+                space_name=queue_name,
+            )
         if scope != "space" or space_id is None:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -807,11 +820,10 @@ class TaskAnalyticsService:
         )
         executor_trend = _build_executor_trend(filtered, "week")
 
-        title = (
-            "Личные задачи"
-            if scope.kind == "tasks_personal"
-            else f"Задачи {scope.space_name or 'пространства'}"
-        )
+        if scope.kind == "tasks_personal":
+            title = scope.space_name or "Личные задачи"
+        else:
+            title = f"Задачи {scope.space_name or 'пространства'}"
 
         return {
             "dashboard_kind": scope.kind,

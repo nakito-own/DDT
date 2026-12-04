@@ -112,7 +112,7 @@ class DdtMobileNavigationBar extends StatelessWidget {
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(_radius),
-          child: BackdropFilter(
+          child: DdtTheme.frost(
             filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
             child: DecoratedBox(
               decoration: BoxDecoration(
