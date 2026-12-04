@@ -18,6 +18,28 @@ abstract final class RoutePaths {
   static const tasksSettings = '/tasks/settings';
   static const taskDetails = '/tasks/:taskKey';
 
+  static String taskInviteFor(String token) => '/tasks/invite/$token';
+
+  static String sharedKanbanFor(String ownerKey) =>
+      '/tasks/shared/$ownerKey/kanban';
+
+  static String sharedListFor(String ownerKey) => '/tasks/shared/$ownerKey/list';
+
+  static String sharedGanttFor(String ownerKey) =>
+      '/tasks/shared/$ownerKey/gantt';
+
+  static String sharedArchiveFor(String ownerKey) =>
+      '/tasks/shared/$ownerKey/archive';
+
+  static String sharedTask(String ownerKey, String taskKey) =>
+      '/tasks/shared/$ownerKey/$taskKey';
+
+  static final _sharedOwnerPattern = RegExp(r'^/tasks/shared/(\d+)(?:/|$)');
+
+  static String? sharedOwnerKeyFromLocation(String location) {
+    return _sharedOwnerPattern.firstMatch(location)?.group(1);
+  }
+
   static String task(String taskKey) => '/tasks/$taskKey';
 
   static String taskEdit(String taskKey) => '/tasks/$taskKey/edit';
@@ -41,8 +63,12 @@ abstract final class RoutePaths {
     required String taskKey,
     int? spaceId,
     String? spaceKey,
+    String? ownerKey,
   }) {
     if (taskKey.isEmpty) return tasksList;
+    if (ownerKey != null && ownerKey.isNotEmpty) {
+      return sharedTask(ownerKey, taskKey);
+    }
     final inSpace =
         spaceId != null || (spaceKey != null && spaceKey.isNotEmpty);
     return inSpace ? spaceTask(taskKey) : task(taskKey);
@@ -101,6 +127,8 @@ abstract final class RoutePaths {
     'archive',
     'new',
     'settings',
+    'shared',
+    'invite',
   };
 
   static bool isTaskKey(String value) => taskKeyPattern.hasMatch(value);

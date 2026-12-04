@@ -14,8 +14,10 @@ class LoginBackgroundHost {
 
   static String viewType = 'ddt-login-background';
 
-  static web.HTMLImageElement? _image;
-  static String? _appliedUrl;
+  static web.HTMLImageElement? _shown;
+  static web.HTMLImageElement? _incoming;
+  static String? _shownUrl;
+  static String? _incomingUrl;
   static _BackgroundFrame? _frame;
   static bool _registered = false;
 
@@ -50,9 +52,10 @@ class LoginBackgroundHost {
   }) {
     _frame = _BackgroundFrame(url: url, blurSigma: blurSigma, scale: scale);
     _apply();
+    _passPointersThrough();
   }
 
-  static web.HTMLElement _createView() {
+  static web.HTMLImageElement _makeImage() {
     final image = web.HTMLImageElement()
       ..alt = ''
       ..referrerPolicy = 'no-referrer'
@@ -62,19 +65,31 @@ class LoginBackgroundHost {
       ..position = 'absolute'
       ..objectFit = 'cover'
       ..pointerEvents = 'none'
-      ..transformOrigin = 'center center';
+      ..transformOrigin = 'center center'
+      ..opacity = '0';
+    return image;
+  }
 
-    final root = web.HTMLDivElement();
+  static web.HTMLElement _createView() {
+    final shown = _makeImage();
+    final incoming = _makeImage();
+    final root = web.HTMLDivElement()..className = 'ddt-login-background';
     root.style
       ..width = '100%'
       ..height = '100%'
       ..overflow = 'hidden'
       ..pointerEvents = 'none'
-      ..position = 'relative';
-    root.append(image);
+      ..position = 'relative'
+      ..backgroundColor = 'transparent';
+    root.append(shown);
+    root.append(incoming);
 
-    _image = image;
-    _bind(image);
+    _shown = shown;
+    _incoming = incoming;
+    _shownUrl = null;
+    _incomingUrl = null;
+    _bind(shown);
+    _bind(incoming);
     _apply();
     return root;
   }
@@ -83,20 +98,21 @@ class LoginBackgroundHost {
     image.addEventListener(
       'load',
       ((web.Event _) {
-        if (image.getAttribute('src') != _frame?.url) return;
+        if (image != _incoming) return;
+        final url = _incomingUrl;
+        if (url == null || image.getAttribute('src') != url) return;
         if (image.naturalWidth == 0) return;
-        image.style.opacity = '1';
-        if (failedUrl.value != null) {
-          failedUrl.value = null;
-        }
+        _commitIncoming();
       }).toJS,
     );
     image.addEventListener(
       'error',
       ((web.Event _) {
-        final url = _frame?.url;
-        if (image.getAttribute('src') != url) return;
+        if (image != _incoming) return;
+        final url = _incomingUrl;
+        if (url == null || image.getAttribute('src') != url) return;
         image.style.opacity = '0';
+        _incomingUrl = null;
         if (failedUrl.value != url) {
           failedUrl.value = url;
         }
@@ -104,11 +120,32 @@ class LoginBackgroundHost {
     );
   }
 
-  static void _apply() {
-    final image = _image;
-    final frame = _frame;
-    if (image == null || frame == null) return;
+  /// Новое фото остаётся скрытым, пока браузер его не догрузит.
+  /// До этого на экране остаётся предыдущий кадр.
+  static void _commitIncoming() {
+    final incoming = _incoming;
+    final shown = _shown;
+    final url = _incomingUrl;
+    if (incoming == null || shown == null || url == null) return;
+    if (incoming.getAttribute('src') != url || incoming.naturalWidth == 0) {
+      return;
+    }
+    // z-index у <img> поднимает фото над всем холстом Flutter: слот
+    // платформенного вида живёт вне сцены. Порядок в DOM держит новый кадр сверху.
+    incoming.parentElement?.append(incoming);
+    incoming.style.opacity = '1';
+    shown.style.opacity = '0';
+    _shown = incoming;
+    _incoming = shown;
+    _shownUrl = url;
+    _incomingUrl = null;
+    _incoming!.style.opacity = '0';
+    if (failedUrl.value != null) {
+      failedUrl.value = null;
+    }
+  }
 
+  static void _layout(web.HTMLImageElement image, _BackgroundFrame frame) {
     final bleed = (frame.scale * 100).toStringAsFixed(2);
     final shift = ((1 - frame.scale) * 50).toStringAsFixed(2);
     image.style
@@ -117,22 +154,63 @@ class LoginBackgroundHost {
       ..left = '$shift%'
       ..top = '$shift%'
       ..filter = 'blur(${frame.blurSigma}px)';
+  }
+
+  static void _apply() {
+    final shown = _shown;
+    final incoming = _incoming;
+    final frame = _frame;
+    if (shown == null || incoming == null || frame == null) return;
+
+    _layout(shown, frame);
+    _layout(incoming, frame);
 
     final url = frame.url;
     if (url == null || url.isEmpty) {
-      _appliedUrl = null;
-      image.style.opacity = '0';
-      image.removeAttribute('src');
+      _incomingUrl = null;
+      _shownUrl = null;
+      shown.style.opacity = '0';
+      incoming.style.opacity = '0';
+      shown.removeAttribute('src');
+      incoming.removeAttribute('src');
       return;
     }
 
-    if (_appliedUrl == url) return;
-    _appliedUrl = url;
-    image.style.opacity = '0';
-    image.src = url;
-    if (image.complete && image.naturalWidth > 0) {
-      image.style.opacity = '1';
+    if (_shownUrl == url) {
+      _incomingUrl = null;
+      incoming.style.opacity = '0';
+      return;
     }
+    if (_incomingUrl == url) return;
+
+    _incomingUrl = url;
+    incoming.style.opacity = '0';
+    incoming.src = url;
+    if (incoming.complete && incoming.naturalWidth > 0) {
+      _commitIncoming();
+    }
+  }
+
+  /// The background photo is a platform view the size of the window. Its slot
+  /// sits above the canvas and becomes the browser's hit target, so the cursor
+  /// sticks instead of turning into a hand or an I-beam. The photo itself
+  /// never needs clicks.
+  static void passPointersThrough() => _passPointersThrough();
+
+  static void _passPointersThrough() {
+    final background = web.document.querySelector('.ddt-login-background');
+    final platformView = background?.parentElement;
+    if (platformView == null) return;
+    (platformView as web.HTMLElement).style.pointerEvents = 'none';
+    final slotName = platformView.getAttribute('slot');
+    if (slotName == null || slotName.isEmpty) return;
+    final slot = web.document
+        .querySelector('flutter-view')
+        ?.shadowRoot
+        ?.querySelector('slot[name="$slotName"]');
+    final slotHost = slot?.parentElement;
+    if (slotHost == null) return;
+    (slotHost as web.HTMLElement).style.pointerEvents = 'none';
   }
 }
 

@@ -21,6 +21,7 @@ async def query_task_dashboard(
         scope=body.scope,
         user_id=context.user_id,
         space_id=body.space_id,
+        owner_id=body.owner_id,
     )
     spec = AnalyticsFilterSpec(
         date_column=body.date_column,

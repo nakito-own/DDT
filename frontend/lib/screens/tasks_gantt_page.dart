@@ -213,6 +213,8 @@ class _TasksGanttPageState extends State<TasksGanttPage> {
           previous.executorFilter != current.executorFilter ||
           previous.responsibleFilter != current.responsibleFilter ||
           previous.dateFilters != current.dateFilters ||
+          previous.archiveFilter != current.archiveFilter ||
+          previous.overdueFilter != current.overdueFilter ||
           previous.sortOption != current.sortOption,
       builder: (context, state) {
         final activities = _buildActivities(state.filteredTasks);
@@ -251,7 +253,9 @@ class _TasksGanttPageState extends State<TasksGanttPage> {
                   activitiesListFlex: 2,
                   gridAreaFlex: 5,
                   monthToText: ganttMonthLabel,
-                  onActivityChanged: _onActivityChanged,
+                  onActivityChanged: context.read<TasksBloc>().readOnly
+                      ? null
+                      : _onActivityChanged,
                 ),
               ),
             ),

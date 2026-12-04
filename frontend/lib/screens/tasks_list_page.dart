@@ -54,16 +54,22 @@ class TasksListPage extends StatelessWidget {
           previous.executorFilter != current.executorFilter ||
           previous.responsibleFilter != current.responsibleFilter ||
           previous.dateFilters != current.dateFilters ||
+          previous.archiveFilter != current.archiveFilter ||
+          previous.overdueFilter != current.overdueFilter ||
           previous.sortOption != current.sortOption ||
           previous.isLoading != current.isLoading,
       builder: (context, state) {
         final tasks = state.filteredTasks;
-        final archivedOnly = context.read<TasksBloc>().archivedOnly;
+        final bloc = context.read<TasksBloc>();
+        final archivedOnly = bloc.archivedOnly;
+        final readOnly = bloc.readOnly;
 
         return DdtAdaptiveSectionColumns(
           sheetTitle: 'Фильтры',
           sidebar: TasksFiltersPanel(
-            onCreatePressed: archivedOnly ? null : () => _createTask(context),
+            onCreatePressed: archivedOnly || readOnly
+                ? null
+                : () => _createTask(context),
           ),
           body: state.isLoading && tasks.isEmpty
               ? const Center(child: CircularProgressIndicator())
@@ -100,7 +106,7 @@ class TasksListPage extends StatelessWidget {
                           key: ValueKey(task.id),
                           task: task,
                           onTap: () => _openTask(context, task),
-                          onArchive: archivedOnly
+                          onArchive: archivedOnly || readOnly
                               ? null
                               : () => _archiveTask(context, task),
                         );

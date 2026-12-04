@@ -1338,7 +1338,7 @@ class _FrostedGlass extends StatelessWidget {
                 ));
     return ClipRRect(
       borderRadius: radius,
-      child: BackdropFilter(
+      child: DdtTheme.frost(
         filter: ImageFilter.blur(sigmaX: 11, sigmaY: 11),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 140),
@@ -1353,13 +1353,13 @@ class _FrostedGlass extends StatelessWidget {
                   )
                 : null,
           ),
-          child: Material(
+            child: Material(
             type: MaterialType.transparency,
             child: InkWell(
               onTap: onTap,
-              // The click cursor is owned by the button outside this blur.
-              // An InkWell cursor inside BackdropFilter is what the pointer
-              // hits, and that annotation is not applied until a press.
+              // The hand cursor is owned by the button outside this glass.
+              // This well rebuilds with the hover tint, and a cursor created
+              // in that same frame is applied only on the next press.
               mouseCursor: MouseCursor.defer,
               splashColor: color.withValues(alpha: emphasized ? 0.28 : 0.16),
               highlightColor: color.withValues(alpha: emphasized ? 0.16 : 0.08),

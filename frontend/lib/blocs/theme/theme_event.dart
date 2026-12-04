@@ -17,6 +17,17 @@ final class ThemeToggleRequested extends ThemeEvent {
   const ThemeToggleRequested();
 }
 
+/// Фон темы: `solid` или адрес фотографии.
+final class ThemeBackdropChanged extends ThemeEvent {
+  const ThemeBackdropChanged({required this.isDark, required this.value});
+
+  final bool isDark;
+  final String value;
+
+  @override
+  List<Object?> get props => [isDark, value];
+}
+
 /// Включить или выключить сезонный снег.
 final class ThemeSnowChanged extends ThemeEvent {
   const ThemeSnowChanged(this.enabled);

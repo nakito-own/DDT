@@ -8,6 +8,7 @@ from app.db import get_db
 from app.models.task import map_task_comment_row, map_task_link_row, map_task_row, map_task_type_row
 from app.schemas.task import CreateTaskRequest, TaskLinkPayload, UpdateTaskRequest
 from app.services.queue_service import QueueSettingsError, _load_json, queue_service
+from app.services.task_access_service import task_access_service
 from app.services.task_key import build_task_key, normalize_user_key_prefix
 
 
@@ -377,10 +378,17 @@ class TaskService:
     def _can_access(self, row, user_id: int) -> bool:
         if row.get("space_id") is not None:
             return True
-        return row.get("owner_id") == user_id
+        owner_id = row.get("owner_id")
+        if owner_id == user_id:
+            return True
+        if owner_id is None:
+            return False
+        return task_access_service.can_view(int(owner_id), user_id)
 
     def _can_mutate(self, row, user_id: int) -> bool:
-        return self._can_access(row, user_id)
+        if row.get("space_id") is not None:
+            return True
+        return row.get("owner_id") == user_id
 
     def _get_task(
         self,

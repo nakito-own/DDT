@@ -60,6 +60,8 @@ final class TasksState extends Equatable {
     this.executorFilter,
     this.responsibleFilter,
     this.dateFilters = const TaskDateRanges(),
+    this.archiveFilter,
+    this.overdueFilter,
     this.sortOption = TasksSortOption.deadlineAsc,
     this.showArchived = false,
   });
@@ -95,6 +97,8 @@ final class TasksState extends Equatable {
   final int? executorFilter;
   final int? responsibleFilter;
   final TaskDateRanges dateFilters;
+  final bool? archiveFilter;
+  final bool? overdueFilter;
   final TasksSortOption sortOption;
   final bool showArchived;
 
@@ -138,6 +142,12 @@ final class TasksState extends Equatable {
           task.responsibleId != responsibleFilter) {
         return false;
       }
+      if (archiveFilter != null && task.archive != archiveFilter) {
+        return false;
+      }
+      if (overdueFilter != null && _deadlineMissed(task) != overdueFilter) {
+        return false;
+      }
       if (!dateFilters.matches(task)) return false;
       if (query.isNotEmpty && !task.title.toLowerCase().contains(query)) {
         return false;
@@ -147,6 +157,16 @@ final class TasksState extends Equatable {
 
     filtered.sort(_compareTasks);
     return filtered;
+  }
+
+  bool _deadlineMissed(Task task) {
+    final deadline = task.deadline;
+    if (deadline == null) return false;
+    if (task.status.isClosed) {
+      final completed = task.timeEnd;
+      return completed != null && completed.isAfter(deadline);
+    }
+    return deadline.isBefore(DateTime.now());
   }
 
   int _compareTasks(Task a, Task b) {
@@ -233,6 +253,8 @@ final class TasksState extends Equatable {
     int? Function()? executorFilter,
     int? Function()? responsibleFilter,
     TaskDateRanges? dateFilters,
+    bool? Function()? archiveFilter,
+    bool? Function()? overdueFilter,
     TasksSortOption? sortOption,
     bool? showArchived,
   }) {
@@ -266,6 +288,12 @@ final class TasksState extends Equatable {
           ? responsibleFilter()
           : this.responsibleFilter,
       dateFilters: dateFilters ?? this.dateFilters,
+      archiveFilter: archiveFilter != null
+          ? archiveFilter()
+          : this.archiveFilter,
+      overdueFilter: overdueFilter != null
+          ? overdueFilter()
+          : this.overdueFilter,
       sortOption: sortOption ?? this.sortOption,
       showArchived: showArchived ?? this.showArchived,
     );
@@ -294,6 +322,8 @@ final class TasksState extends Equatable {
     executorFilter,
     responsibleFilter,
     dateFilters,
+    archiveFilter,
+    overdueFilter,
     sortOption,
     showArchived,
   ];
@@ -301,9 +331,10 @@ final class TasksState extends Equatable {
 
 enum TaskDateField {
   created('Дата создания'),
-  started('Дата начала работы'),
-  finished('Дата окончания работы'),
-  deadline('Дата дедлайна'),
+  set('Дата постановки'),
+  started('Дата начала'),
+  finished('Дата завершения'),
+  deadline('Дедлайн'),
   updated('Дата последнего обновления');
 
   const TaskDateField(this.label);
@@ -316,6 +347,8 @@ final class TaskDateRanges extends Equatable {
   const TaskDateRanges({
     this.createdStart,
     this.createdEnd,
+    this.setStart,
+    this.setEnd,
     this.startedStart,
     this.startedEnd,
     this.finishedStart,
@@ -328,6 +361,8 @@ final class TaskDateRanges extends Equatable {
 
   final DateTime? createdStart;
   final DateTime? createdEnd;
+  final DateTime? setStart;
+  final DateTime? setEnd;
   final DateTime? startedStart;
   final DateTime? startedEnd;
   final DateTime? finishedStart;
@@ -339,6 +374,7 @@ final class TaskDateRanges extends Equatable {
 
   bool get isActive =>
       createdStart != null ||
+      setStart != null ||
       startedStart != null ||
       finishedStart != null ||
       deadlineStart != null ||
@@ -347,6 +383,7 @@ final class TaskDateRanges extends Equatable {
   (DateTime?, DateTime?) bounds(TaskDateField field) {
     return switch (field) {
       TaskDateField.created => (createdStart, createdEnd),
+      TaskDateField.set => (setStart, setEnd),
       TaskDateField.started => (startedStart, startedEnd),
       TaskDateField.finished => (finishedStart, finishedEnd),
       TaskDateField.deadline => (deadlineStart, deadlineEnd),
@@ -363,6 +400,10 @@ final class TaskDateRanges extends Equatable {
       TaskDateField.created => copyWith(
         createdStart: () => start,
         createdEnd: () => end,
+      ),
+      TaskDateField.set => copyWith(
+        setStart: () => start,
+        setEnd: () => end,
       ),
       TaskDateField.started => copyWith(
         startedStart: () => start,
@@ -384,7 +425,8 @@ final class TaskDateRanges extends Equatable {
   }
 
   bool matches(Task task) {
-    return _contains(task.timeSet, createdStart, createdEnd) &&
+    return _contains(task.createdAt, createdStart, createdEnd) &&
+        _contains(task.timeSet, setStart, setEnd) &&
         _contains(task.timeStart, startedStart, startedEnd) &&
         _contains(task.timeEnd, finishedStart, finishedEnd) &&
         _contains(task.deadline, deadlineStart, deadlineEnd) &&
@@ -394,6 +436,8 @@ final class TaskDateRanges extends Equatable {
   TaskDateRanges copyWith({
     DateTime? Function()? createdStart,
     DateTime? Function()? createdEnd,
+    DateTime? Function()? setStart,
+    DateTime? Function()? setEnd,
     DateTime? Function()? startedStart,
     DateTime? Function()? startedEnd,
     DateTime? Function()? finishedStart,
@@ -406,6 +450,8 @@ final class TaskDateRanges extends Equatable {
     return TaskDateRanges(
       createdStart: createdStart != null ? createdStart() : this.createdStart,
       createdEnd: createdEnd != null ? createdEnd() : this.createdEnd,
+      setStart: setStart != null ? setStart() : this.setStart,
+      setEnd: setEnd != null ? setEnd() : this.setEnd,
       startedStart: startedStart != null ? startedStart() : this.startedStart,
       startedEnd: startedEnd != null ? startedEnd() : this.startedEnd,
       finishedStart: finishedStart != null
@@ -439,6 +485,8 @@ final class TaskDateRanges extends Equatable {
   List<Object?> get props => [
     createdStart,
     createdEnd,
+    setStart,
+    setEnd,
     startedStart,
     startedEnd,
     finishedStart,

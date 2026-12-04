@@ -9,19 +9,38 @@ import '../models/task_type.dart';
 import 'api_client.dart';
 
 class TasksApi {
-  TasksApi({ApiClient? client, this.spaceKey}) : _client = client ?? apiClient;
+  TasksApi({ApiClient? client, this.spaceKey, this.ownerKey})
+    : _client = client ?? apiClient;
 
   final ApiClient _client;
   final String? spaceKey;
 
-  String get _tasksPath =>
-      spaceKey == null ? '/api/tasks' : '/api/spaces/$spaceKey/tasks';
+  /// Владелец чужой личной очереди, открытой на просмотр.
+  final String? ownerKey;
+
+  bool get readOnly => ownerKey != null && (spaceKey == null || spaceKey!.isEmpty);
+
+  String get _tasksPath {
+    if (spaceKey != null && spaceKey!.isNotEmpty) {
+      return '/api/spaces/$spaceKey/tasks';
+    }
+    if (ownerKey != null && ownerKey!.isNotEmpty) {
+      return '/api/tasks/shared/$ownerKey';
+    }
+    return '/api/tasks';
+  }
 
   String _itemPath(String taskRef) => '/api/tasks/$taskRef';
 
-  String get _queueSettingsPath => spaceKey == null
-      ? '/api/tasks/queue-settings'
-      : '/api/spaces/$spaceKey/queue-settings';
+  String get _queueSettingsPath {
+    if (spaceKey != null && spaceKey!.isNotEmpty) {
+      return '/api/spaces/$spaceKey/queue-settings';
+    }
+    if (ownerKey != null && ownerKey!.isNotEmpty) {
+      return '/api/tasks/shared/$ownerKey/queue-settings';
+    }
+    return '/api/tasks/queue-settings';
+  }
 
   Future<QueueSettings> fetchQueueSettings() async {
     final response = await _client.get(_queueSettingsPath);

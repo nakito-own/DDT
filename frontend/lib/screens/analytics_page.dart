@@ -59,6 +59,7 @@ enum AnalyticsSection {
 const _sectionStorageKey = 'analytics_section';
 const _dashboardKindStorageKey = 'analytics_dashboard_kind';
 const _dashboardSpaceIdStorageKey = 'analytics_space_id';
+const _dashboardOwnerIdStorageKey = 'analytics_owner_id';
 
 class AnalyticsPage extends StatefulWidget {
   const AnalyticsPage({super.key});
@@ -81,21 +82,33 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
       AnalyticsSection.fromName(_storage.read<String>(_sectionStorageKey)),
       kind,
     );
-    final storedSpaceId = _storage.read<int>(_dashboardSpaceIdStorageKey);
+    final storedSpaceId = _readStoredInt(_dashboardSpaceIdStorageKey);
+    final storedOwnerId = _readStoredInt(_dashboardOwnerIdStorageKey);
     if (kind != AnalyticsDashboardKind.stp ||
         storedKind != null ||
-        storedSpaceId != null) {
+        storedSpaceId != null ||
+        storedOwnerId != null) {
       bloc.add(
         AnalyticsDashboardSourceChanged(
           kind: kind,
           spaceId: kind == AnalyticsDashboardKind.tasksSpace
               ? storedSpaceId
               : null,
+          ownerId: kind == AnalyticsDashboardKind.tasksPersonal
+              ? storedOwnerId
+              : null,
         ),
       );
     } else if (bloc.state.dashboard == null && !bloc.state.isLoading) {
       bloc.add(const AnalyticsLoadRequested());
     }
+  }
+
+  int? _readStoredInt(String key) {
+    final value = _storage.read(key);
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    return null;
   }
 
   AnalyticsSection _resolveSection(

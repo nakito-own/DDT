@@ -104,6 +104,53 @@ class _SpaceTasksHostState extends State<SpaceTasksHost> {
   }
 }
 
+/// Доска личных задач другого пользователя. Только просмотр.
+class SharedTasksHost extends StatefulWidget {
+  const SharedTasksHost({
+    super.key,
+    required this.ownerKey,
+    required this.child,
+  });
+
+  final String ownerKey;
+  final Widget child;
+
+  @override
+  State<SharedTasksHost> createState() => _SharedTasksHostState();
+}
+
+class _SharedTasksHostState extends State<SharedTasksHost> {
+  late final TasksBloc _bloc;
+
+  @override
+  void initState() {
+    super.initState();
+    _bloc = TasksBloc(
+      api: TasksApi(ownerKey: widget.ownerKey),
+      beginLoading: true,
+    )..add(const TasksBoardLoadRequested());
+  }
+
+  @override
+  void didUpdateWidget(SharedTasksHost oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.ownerKey != widget.ownerKey) {
+      _bloc.switchOwner(widget.ownerKey);
+    }
+  }
+
+  @override
+  void dispose() {
+    _bloc.close();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocProvider.value(value: _bloc, child: widget.child);
+  }
+}
+
 /// Оболочка раздела задач: управляет загрузкой и ошибками.
 ///
 /// Является shell-виджетом для внутреннего [ShellRoute] маршрутов задач.
@@ -192,7 +239,8 @@ class _TasksShellPageState extends State<TasksShellPage> {
                           : 0,
                       child: const Center(child: TasksMobileViewBar()),
                     ),
-                    if (!archiveOpen)
+                    if (!archiveOpen &&
+                        context.read<TasksBloc>().ownerKey == null)
                       Positioned(
                         right: DdtMobileNavigationBar.horizontalMargin(context),
                         bottom: DdtGlassFab.bottomOffset(context),

@@ -9,6 +9,7 @@ import '../theme/ddt_icons.dart';
 import '../theme/ddt_theme.dart';
 import '../theme/ddt_typography.dart';
 import '../utils/ddt_toast.dart';
+import 'ddt_dialog.dart';
 import 'ddt_icon.dart';
 
 class SettingsDevicesSection extends StatefulWidget {
@@ -57,24 +58,12 @@ class _SettingsDevicesSectionState extends State<SettingsDevicesSection> {
   }
 
   Future<void> _revoke(AppSessionDevice session) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Завершить сессию?'),
-        content: Text(
+    final confirmed = await showDdtConfirm(
+      context,
+      title: 'Завершить сессию?',
+      message:
           'Устройство «${session.deviceName ?? 'Неизвестно'}» выйдет из аккаунта.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Отмена'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Завершить'),
-          ),
-        ],
-      ),
+      confirmLabel: 'Завершить',
     );
     if (confirmed != true || !mounted) return;
 

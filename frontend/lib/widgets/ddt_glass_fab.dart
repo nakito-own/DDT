@@ -78,7 +78,7 @@ class _DdtGlassFabState extends State<DdtGlassFab> {
             width: DdtGlassFab.size,
             height: DdtGlassFab.size,
             child: ClipOval(
-              child: BackdropFilter(
+              child: DdtTheme.frost(
                 filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
                 child: DecoratedBox(
                   decoration: BoxDecoration(

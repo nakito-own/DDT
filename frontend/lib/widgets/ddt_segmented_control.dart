@@ -71,7 +71,7 @@ class DdtSegmentedControl<T> extends StatelessWidget {
 
     return ClipRRect(
       borderRadius: resolvedRadius,
-      child: BackdropFilter(
+      child: DdtTheme.frost(
         filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
         child: Container(
           padding: EdgeInsets.all((compact ? 2 : 3).w),

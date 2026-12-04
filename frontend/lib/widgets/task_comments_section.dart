@@ -157,7 +157,8 @@ class _TaskCommentsSectionState extends State<TaskCommentsSection> {
       ],
     );
 
-    final input = _buildInput();
+    final readOnly = context.read<TasksBloc>().ownerKey != null;
+    final input = readOnly ? const SizedBox.shrink() : _buildInput();
     final comments = _buildCommentsList(currentUserId);
 
     final horizontalPadding = widget.expand
@@ -309,7 +310,7 @@ class _CommentBubble extends StatelessWidget {
       padding: EdgeInsets.only(bottom: 8.h),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(8.r),
-        child: BackdropFilter(
+        child: DdtTheme.frost(
           filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
           child: Container(
             padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 10.h),

@@ -6,6 +6,7 @@ final class AnalyticsState extends Equatable {
     this.krrDashboard,
     this.dashboardKind = AnalyticsDashboardKind.stp,
     this.spaceId,
+    this.ownerId,
     this.filters = const AnalyticsFilters(),
     this.tableLimit = AnalyticsBloc.tablePageSize,
     this.isLoading = false,
@@ -17,6 +18,9 @@ final class AnalyticsState extends Equatable {
   final KrrDashboard? krrDashboard;
   final AnalyticsDashboardKind dashboardKind;
   final int? spaceId;
+
+  /// Владелец чужой личной очереди. Пусто — свои задачи.
+  final int? ownerId;
   final AnalyticsFilters filters;
   final int tableLimit;
   final bool isLoading;
@@ -30,6 +34,7 @@ final class AnalyticsState extends Equatable {
     bool clearKrr = false,
     AnalyticsDashboardKind? dashboardKind,
     int? Function()? spaceId,
+    int? Function()? ownerId,
     AnalyticsFilters? filters,
     int? tableLimit,
     bool? isLoading,
@@ -41,6 +46,7 @@ final class AnalyticsState extends Equatable {
       krrDashboard: clearKrr ? null : krrDashboard ?? this.krrDashboard,
       dashboardKind: dashboardKind ?? this.dashboardKind,
       spaceId: spaceId != null ? spaceId() : this.spaceId,
+      ownerId: ownerId != null ? ownerId() : this.ownerId,
       filters: filters ?? this.filters,
       tableLimit: tableLimit ?? this.tableLimit,
       isLoading: isLoading ?? this.isLoading,
@@ -55,6 +61,7 @@ final class AnalyticsState extends Equatable {
     krrDashboard,
     dashboardKind,
     spaceId,
+    ownerId,
     filters,
     tableLimit,
     isLoading,

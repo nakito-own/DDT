@@ -91,7 +91,7 @@ class AppNotification {
       category == AppNotificationCategory.calendarUpdated ||
       category == AppNotificationCategory.calendarReminder;
 
-  /// Карточка справа снизу: за 10 минут до начала.
+  /// Тост справа снизу: за 10 минут до начала.
   bool get isCalendarReminder =>
       category == AppNotificationCategory.calendarReminder;
 

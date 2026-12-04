@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_widget_from_html/flutter_widget_from_html.dart';
 import 'package:intl/intl.dart';
+import 'package:toastification/toastification.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../blocs/notifications/notifications_bloc.dart';
@@ -15,7 +16,8 @@ import '../theme/ddt_typography.dart';
 import '../utils/calendar_body_html.dart';
 import 'ddt_icon.dart';
 
-/// Карточки мероприятий календаря: справа снизу, закрываются только крестиком.
+/// Напоминания о мероприятиях через toastification, справа снизу.
+/// Закрываются только крестиком.
 class CalendarEventNoticeStack extends StatefulWidget {
   const CalendarEventNoticeStack({super.key});
 
@@ -25,67 +27,54 @@ class CalendarEventNoticeStack extends StatefulWidget {
 }
 
 class _CalendarEventNoticeStackState extends State<CalendarEventNoticeStack> {
-  final List<AppNotification> _open = [];
+  final Map<String, String> _toastIds = {};
 
   void _onState(NotificationsState state) {
     final latest = state.lastIncoming;
     if (state.items.isEmpty && latest == null) {
-      if (_open.isEmpty) return;
-      setState(_open.clear);
+      _dismissAll();
       return;
     }
     if (latest == null || latest.silent || !latest.isCalendarReminder) return;
-    setState(() {
-      _open.removeWhere((item) => item.id == latest.id);
-      _open.add(latest);
-    });
+    _show(latest);
   }
 
-  void _close(String id) {
-    setState(() => _open.removeWhere((item) => item.id == id));
+  void _show(AppNotification notification) {
+    final previous = _toastIds.remove(notification.id);
+    if (previous != null) {
+      toastification.dismissById(previous, showRemoveAnimation: false);
+    }
+    final item = toastification.showCustom(
+      context: context,
+      alignment: Alignment.bottomRight,
+      autoCloseDuration: null,
+      builder: (context, item) => _CalendarEventNoticeCard(
+        notification: notification,
+        onClose: () {
+          _toastIds.remove(notification.id);
+          toastification.dismissById(item.id);
+        },
+      ),
+    );
+    _toastIds[notification.id] = item.id;
+  }
+
+  void _dismissAll() {
+    final ids = _toastIds.values.toList();
+    _toastIds.clear();
+    for (final id in ids) {
+      toastification.dismissById(id, showRemoveAnimation: false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final media = MediaQuery.of(context);
     return BlocListener<NotificationsBloc, NotificationsState>(
       listenWhen: (previous, current) =>
           previous.lastIncoming?.id != current.lastIncoming?.id ||
           (current.items.isEmpty && previous.items.isNotEmpty),
       listener: (context, state) => _onState(state),
-      child: _open.isEmpty
-          ? const SizedBox.shrink()
-          : Align(
-              alignment: Alignment.bottomRight,
-              child: Padding(
-                padding: EdgeInsets.only(
-                  right: DdtTheme.shellSizeOf(context, DdtTheme.spacing),
-                  bottom:
-                      media.padding.bottom +
-                      DdtTheme.shellSizeOf(context, DdtTheme.spacing),
-                ),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: 420,
-                    maxHeight: media.size.height * 0.72,
-                  ),
-                  child: ListView.separated(
-                    shrinkWrap: true,
-                    reverse: true,
-                    itemCount: _open.length,
-                    separatorBuilder: (context, index) =>
-                        SizedBox(height: 10.h),
-                    itemBuilder: (context, index) {
-                      final item = _open[_open.length - 1 - index];
-                      return _CalendarEventNoticeCard(
-                        notification: item,
-                        onClose: () => _close(item.id),
-                      );
-                    },
-                  ),
-                ),
-              ),
-            ),
+      child: const SizedBox.shrink(),
     );
   }
 }
@@ -111,125 +100,142 @@ class _CalendarEventNoticeCard extends StatelessWidget {
     final link = meetingLinkFor(location: event?.location, html: event?.agenda);
     final when = _whenLabel(event?.start ?? notification.focusAt, event?.end);
 
-    return Material(
-      type: MaterialType.transparency,
-      child: DdtTheme.taskCardGlass(
-        context: context,
-        padding: EdgeInsets.fromLTRB(14.w, 10.h, 8.w, 14.h),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Padding(
-                    padding: EdgeInsets.only(top: 6.h),
-                    child: Text(
-                      subject,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: DdtTheme.style(
-                        fontSize: DdtTypography.bodyLargeSize,
-                        fontWeight: FontWeight.w700,
-                        height: 1.25,
-                        color: DdtTheme.taskCardTextPrimary(context),
-                      ),
-                    ),
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Закрыть',
-                  visualDensity: VisualDensity.compact,
-                  padding: EdgeInsets.zero,
-                  constraints: BoxConstraints.tightFor(
-                    width: 28.r,
-                    height: 28.r,
-                  ),
-                  onPressed: onClose,
-                  icon: DdtIcon(
-                    DdtIcons.close,
-                    size: 18.r,
-                    color: DdtTheme.taskCardIconMuted(context),
-                  ),
-                ),
-              ],
+    return Padding(
+      padding: EdgeInsets.only(top: 10.h),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: DdtTheme.radius,
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(
+                alpha: Theme.of(context).brightness == Brightness.dark
+                    ? 0.34
+                    : 0.14,
+              ),
+              blurRadius: 24,
+              offset: const Offset(0, 8),
             ),
-            if (showReason) ...[
-              SizedBox(height: 2.h),
-              Text(
-                reason,
-                style: DdtTheme.style(
-                  fontSize: DdtTypography.labelSize,
-                  height: 1.35,
-                  color: DdtTheme.taskCardTextSecondary(context),
-                ),
-              ),
-            ],
-            if (when != null) ...[
-              SizedBox(height: 8.h),
-              Text(
-                when,
-                style: DdtTheme.style(
-                  fontSize: DdtTypography.bodySize,
-                  height: 1.35,
-                  color: DdtTheme.taskCardTextPrimary(context),
-                ),
-              ),
-            ],
-            if ((place != null && place.isNotEmpty) || link != null) ...[
-              SizedBox(height: 8.h),
+          ],
+        ),
+        child: DdtTheme.notificationGlass(
+          context: context,
+          padding: EdgeInsets.fromLTRB(14.w, 10.h, 8.w, 14.h),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
               Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (place != null && place.isNotEmpty)
-                    Expanded(
+                  Expanded(
+                    child: Padding(
+                      padding: EdgeInsets.only(top: 6.h),
                       child: Text(
-                        place,
+                        subject,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                         style: DdtTheme.style(
-                          fontSize: DdtTypography.bodySize,
-                          fontWeight: FontWeight.w500,
-                          height: 1.35,
+                          fontSize: DdtTypography.bodyLargeSize,
+                          fontWeight: FontWeight.w700,
+                          height: 1.25,
                           color: DdtTheme.taskCardTextPrimary(context),
                         ),
                       ),
                     ),
-                  if (link != null) ...[
-                    if (place != null && place.isNotEmpty) SizedBox(width: 8.w),
-                    _JoinButton(link: link),
-                  ],
+                  ),
+                  IconButton(
+                    tooltip: 'Закрыть',
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints: BoxConstraints.tightFor(
+                      width: 28.r,
+                      height: 28.r,
+                    ),
+                    onPressed: onClose,
+                    icon: DdtIcon(
+                      DdtIcons.close,
+                      size: 18.r,
+                      color: DdtTheme.taskCardIconMuted(context),
+                    ),
+                  ),
                 ],
               ),
-            ],
-            if (event != null && event.hasAgenda) ...[
-              SizedBox(height: 10.h),
-              Text(
-                'Повестка',
-                style: DdtTheme.style(
-                  fontSize: DdtTypography.labelSize,
-                  fontWeight: FontWeight.w600,
-                  color: DdtTheme.taskCardTextSecondary(context),
+              if (showReason) ...[
+                SizedBox(height: 2.h),
+                Text(
+                  reason,
+                  style: DdtTheme.style(
+                    fontSize: DdtTypography.labelSize,
+                    height: 1.35,
+                    color: DdtTheme.taskCardTextSecondary(context),
+                  ),
                 ),
-              ),
-              SizedBox(height: 4.h),
-              ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: 180.h),
-                child: SingleChildScrollView(
-                  child: event.agendaType == 'html'
-                      ? _AgendaHtml(html: event.agenda)
-                      : Text(
-                          event.agenda.trim(),
+              ],
+              if (when != null) ...[
+                SizedBox(height: 8.h),
+                Text(
+                  when,
+                  style: DdtTheme.style(
+                    fontSize: DdtTypography.bodySize,
+                    height: 1.35,
+                    color: DdtTheme.taskCardTextPrimary(context),
+                  ),
+                ),
+              ],
+              if ((place != null && place.isNotEmpty) || link != null) ...[
+                SizedBox(height: 8.h),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    if (place != null && place.isNotEmpty)
+                      Expanded(
+                        child: Text(
+                          place,
                           style: DdtTheme.style(
                             fontSize: DdtTypography.bodySize,
-                            height: 1.45,
+                            fontWeight: FontWeight.w500,
+                            height: 1.35,
                             color: DdtTheme.taskCardTextPrimary(context),
                           ),
                         ),
+                      ),
+                    if (link != null) ...[
+                      if (place != null && place.isNotEmpty)
+                        SizedBox(width: 8.w),
+                      _JoinButton(link: link),
+                    ],
+                  ],
                 ),
-              ),
+              ],
+              if (event != null && event.hasAgenda) ...[
+                SizedBox(height: 10.h),
+                Text(
+                  'Повестка',
+                  style: DdtTheme.style(
+                    fontSize: DdtTypography.labelSize,
+                    fontWeight: FontWeight.w600,
+                    color: DdtTheme.taskCardTextSecondary(context),
+                  ),
+                ),
+                SizedBox(height: 4.h),
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: 180.h),
+                  child: SingleChildScrollView(
+                    child: event.agendaType == 'html'
+                        ? _AgendaHtml(html: event.agenda)
+                        : Text(
+                            event.agenda.trim(),
+                            style: DdtTheme.style(
+                              fontSize: DdtTypography.bodySize,
+                              height: 1.45,
+                              color: DdtTheme.taskCardTextPrimary(context),
+                            ),
+                          ),
+                  ),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );

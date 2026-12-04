@@ -242,12 +242,20 @@ class _DdtAppState extends State<DdtApp> {
                 itemWidth: 380,
                 maxToastLimit: 5,
                 animationDuration: const Duration(milliseconds: 320),
-                marginBuilder: (context, alignment) => EdgeInsets.only(
-                  top:
-                      MediaQuery.paddingOf(context).top +
-                      DdtTheme.shellSizeOf(context, 88),
-                  right: DdtTheme.shellSizeOf(context, DdtTheme.spacing),
-                ),
+                marginBuilder: (context, alignment) {
+                  final gap = DdtTheme.shellSizeOf(context, DdtTheme.spacing);
+                  final atBottom =
+                      alignment.resolve(Directionality.of(context)).y >= 0.5;
+                  if (atBottom) {
+                    return EdgeInsets.only(right: gap, bottom: gap);
+                  }
+                  return EdgeInsets.only(
+                    top:
+                        MediaQuery.paddingOf(context).top +
+                        DdtTheme.shellSizeOf(context, 88),
+                    right: gap,
+                  );
+                },
               ),
               child: MaterialApp.router(
                 routerConfig: _appRouter.router,

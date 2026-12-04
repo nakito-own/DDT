@@ -24,6 +24,7 @@ import '../widgets/ddt_icon.dart';
 import '../widgets/ddt_scroll_edge_fade.dart';
 import '../widgets/ddt_shell_metrics.dart';
 import '../widgets/ddt_switch.dart';
+import '../widgets/settings_backdrop_picker.dart';
 import '../widgets/settings_devices_section.dart';
 import '../widgets/ddt_user_avatar.dart';
 
@@ -159,6 +160,18 @@ class _SettingsPageState extends State<SettingsPage> {
                                   },
                                 ),
                               ],
+                              SizedBox(height: 12.h),
+                              Divider(
+                                height: 1,
+                                thickness: DdtTheme.borderWidth,
+                                color: DdtTheme.shellSurfaceBorderColor(
+                                  context,
+                                ),
+                              ),
+                              Padding(
+                                padding: _SettingsSwitchTile.padding,
+                                child: const SettingsBackdropPicker(),
+                              ),
                             ],
                           );
                         },
@@ -333,7 +346,11 @@ class _NotificationSubSwitches extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Divider(height: 1, thickness: DdtTheme.borderWidth, color: dividerColor),
+        Divider(
+          height: 1,
+          thickness: DdtTheme.borderWidth,
+          color: dividerColor,
+        ),
         SizedBox(height: 12.h),
         _SettingsSwitchTile(
           label: 'Допуск уведомлений почты',
@@ -412,10 +429,13 @@ class _SettingsSwitchTile extends StatelessWidget {
   final String? subtitle;
   final bool enabled;
 
+  static EdgeInsets get padding =>
+      EdgeInsets.symmetric(horizontal: 14.w, vertical: 11.h);
+
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 11.h),
+      padding: padding,
       decoration: BoxDecoration(
         color: DdtTheme.inputFillColor(context),
         borderRadius: DdtTheme.inputControlBorderRadius,
@@ -784,10 +804,7 @@ class _ProfileHeaderState extends State<_ProfileHeader> {
       );
     } catch (error) {
       if (!mounted) return;
-      DdtToast.show(
-        message: _errorText(error),
-        type: ToastType.error,
-      );
+      DdtToast.show(message: _errorText(error), type: ToastType.error);
     }
   }
 
@@ -965,10 +982,17 @@ class _AvatarActionButton extends StatelessWidget {
         padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(8.r),
-          side: BorderSide(color: color.withValues(alpha: enabled ? 0.28 : 0.14), width: DdtTheme.borderWidth),
+          side: BorderSide(
+            color: color.withValues(alpha: enabled ? 0.28 : 0.14),
+            width: DdtTheme.borderWidth,
+          ),
         ),
       ),
-      icon: DdtIcon(icon, size: 13.sp, color: color.withValues(alpha: enabled ? 1 : 0.4)),
+      icon: DdtIcon(
+        icon,
+        size: 13.sp,
+        color: color.withValues(alpha: enabled ? 1 : 0.4),
+      ),
       label: Text(
         label,
         style: DdtTheme.style(
@@ -1019,7 +1043,12 @@ class _ProfileDetailsTable extends StatelessWidget {
         child: Column(
           children: [
             for (var i = 0; i < rows.length; i++) ...[
-              if (i > 0) Divider(height: 1, thickness: DdtTheme.borderWidth, color: borderColor),
+              if (i > 0)
+                Divider(
+                  height: 1,
+                  thickness: DdtTheme.borderWidth,
+                  color: borderColor,
+                ),
               _ProfileTableRow(data: rows[i]),
             ],
           ],

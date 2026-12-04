@@ -55,6 +55,8 @@ class TasksBloc extends Bloc<TasksEvent, TasksState> {
     on<TasksExecutorFilterChanged>(_onExecutorFilterChanged);
     on<TasksResponsibleFilterChanged>(_onResponsibleFilterChanged);
     on<TasksDateFilterChanged>(_onDateFilterChanged);
+    on<TasksArchiveFilterChanged>(_onArchiveFilterChanged);
+    on<TasksOverdueFilterChanged>(_onOverdueFilterChanged);
     on<TasksSortOptionChanged>(_onSortOptionChanged);
     on<TasksFiltersReset>(_onFiltersReset);
     on<TasksShowArchivedChanged>(_onShowArchivedChanged);
@@ -72,10 +74,20 @@ class TasksBloc extends Bloc<TasksEvent, TasksState> {
   int _boardRequest = 0;
   String? get spaceKey => _api.spaceKey;
 
+  String? get ownerKey => _api.ownerKey;
+
+  bool get readOnly => _api.readOnly;
+
   /// Сменить пространство, не пересоздавая блок и экран.
   void switchSpace(String spaceKey) {
     if (_api.spaceKey == spaceKey) return;
     _api = TasksApi(spaceKey: spaceKey);
+    add(const TasksBoardLoadRequested(reset: true));
+  }
+
+  void switchOwner(String ownerKey) {
+    if (_api.ownerKey == ownerKey) return;
+    _api = TasksApi(ownerKey: ownerKey);
     add(const TasksBoardLoadRequested(reset: true));
   }
 
@@ -102,7 +114,8 @@ class TasksBloc extends Bloc<TasksEvent, TasksState> {
       final queue = await _api.fetchQueueSettings();
       final types = queue.types;
       if (request != _boardRequest || requestedSpace != _api.spaceKey) return;
-      final includeArchived = archivedOnly || state.showArchived;
+      final includeArchived =
+          archivedOnly || state.showArchived || state.archiveFilter == true;
       final tasks = archivedOnly
           ? await _api.fetchArchivedTasks()
           : await _api.fetchTasks();
@@ -282,6 +295,23 @@ class TasksBloc extends Bloc<TasksEvent, TasksState> {
     );
   }
 
+  void _onArchiveFilterChanged(
+    TasksArchiveFilterChanged event,
+    Emitter<TasksState> emit,
+  ) {
+    emit(state.copyWith(archiveFilter: () => event.archived));
+    if (event.archived == true && !archivedOnly && !state.showArchived) {
+      add(const TasksShowArchivedChanged(true));
+    }
+  }
+
+  void _onOverdueFilterChanged(
+    TasksOverdueFilterChanged event,
+    Emitter<TasksState> emit,
+  ) {
+    emit(state.copyWith(overdueFilter: () => event.overdue));
+  }
+
   void _onSortOptionChanged(
     TasksSortOptionChanged event,
     Emitter<TasksState> emit,
@@ -303,6 +333,8 @@ class TasksBloc extends Bloc<TasksEvent, TasksState> {
         executorFilter: () => null,
         responsibleFilter: () => null,
         dateFilters: const TaskDateRanges(),
+        archiveFilter: () => null,
+        overdueFilter: () => null,
         sortOption: TasksSortOption.deadlineAsc,
         showArchived: false,
         columns: state.showArchived
