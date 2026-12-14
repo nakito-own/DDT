@@ -20,6 +20,7 @@ import 'ddt_panel_primary_button.dart';
 import 'ddt_section_sidebar.dart';
 import 'ddt_switch.dart';
 import 'ddt_user_avatar.dart';
+import 'tasks_export_panel.dart';
 
 class TasksFiltersPanel extends StatefulWidget {
   const TasksFiltersPanel({super.key, this.onCreatePressed});
@@ -107,7 +108,11 @@ class _TasksFiltersPanelState extends State<TasksFiltersPanel> {
     }
   }
 
-  Widget _fieldFilter(BuildContext context, TasksState state, QueueField field) {
+  Widget _fieldFilter(
+    BuildContext context,
+    TasksState state,
+    QueueField field,
+  ) {
     final id = field.id!;
     final filter = state.fieldFilters[id] ?? const TaskFieldFilter();
     switch (field.fieldType) {
@@ -189,7 +194,8 @@ class _TasksFiltersPanelState extends State<TasksFiltersPanel> {
           final controller = TextEditingController(text: filter.text);
           controller.addListener(() {
             final bloc = context.read<TasksBloc>();
-            final current = bloc.state.fieldFilters[id] ?? const TaskFieldFilter();
+            final current =
+                bloc.state.fieldFilters[id] ?? const TaskFieldFilter();
             if (controller.text == current.text) return;
             bloc.add(
               TasksFieldFilterChanged(
@@ -213,8 +219,7 @@ class _TasksFiltersPanelState extends State<TasksFiltersPanel> {
   }
 
   bool _hasActiveFilters(TasksState state) {
-    final allStatuses =
-        state.boardStatuses.every(state.statusFilters.contains);
+    final allStatuses = state.boardStatuses.every(state.statusFilters.contains);
     return state.searchQuery.trim().isNotEmpty ||
         !allStatuses ||
         state.priorityFilter != null ||
@@ -483,7 +488,11 @@ class _TasksFiltersPanelState extends State<TasksFiltersPanel> {
               _ShowArchivedSwitch(enabled: state.showArchived),
             ],
             SizedBox(height: DdtSectionSidebar.blockGap),
-            Divider(height: 1, thickness: DdtTheme.borderWidth, color: dividerColor),
+            Divider(
+              height: 1,
+              thickness: DdtTheme.borderWidth,
+              color: dividerColor,
+            ),
             SizedBox(height: DdtSectionSidebar.afterDividerGap),
             DdtSectionSidebarField(
               gapAbove: false,
@@ -492,7 +501,10 @@ class _TasksFiltersPanelState extends State<TasksFiltersPanel> {
                 decoration: BoxDecoration(
                   color: DdtTheme.inputFillColor(context),
                   borderRadius: DdtTheme.inputControlBorderRadius,
-                  border: Border.all(color: DdtTheme.borderSubtle(context), width: DdtTheme.borderWidth),
+                  border: Border.all(
+                    color: DdtTheme.borderSubtle(context),
+                    width: DdtTheme.borderWidth,
+                  ),
                 ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -544,6 +556,13 @@ class _TasksFiltersPanelState extends State<TasksFiltersPanel> {
                   borderRadius: DdtTheme.inputControlBorderRadius,
                 ),
               ),
+            DdtSectionSidebarField(
+              child: DdtPanelPrimaryButton(
+                label: 'Экспорт',
+                icon: DdtIcons.download,
+                onPressed: () => showTasksExportPanel(context: context),
+              ),
+            ),
           ],
         );
       },
@@ -726,7 +745,10 @@ class _ShowArchivedSwitch extends StatelessWidget {
       decoration: BoxDecoration(
         color: DdtTheme.inputFillColor(context),
         borderRadius: DdtTheme.inputControlBorderRadius,
-        border: Border.all(color: DdtTheme.borderSubtle(context), width: DdtTheme.borderWidth),
+        border: Border.all(
+          color: DdtTheme.borderSubtle(context),
+          width: DdtTheme.borderWidth,
+        ),
       ),
       child: Row(
         children: [

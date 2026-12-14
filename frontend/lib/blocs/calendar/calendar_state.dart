@@ -2,6 +2,24 @@ part of 'calendar_bloc.dart';
 
 enum CalendarViewMode { day, week, month }
 
+/// Событие, которое нужно показать тултипом после перехода из уведомления.
+final class CalendarFocusRequest extends Equatable {
+  const CalendarFocusRequest({
+    required this.token,
+    this.eventId,
+    this.subject,
+    this.start,
+  });
+
+  final int token;
+  final String? eventId;
+  final String? subject;
+  final DateTime? start;
+
+  @override
+  List<Object?> get props => [token, eventId, subject, start];
+}
+
 final class CalendarState extends Equatable {
   const CalendarState({
     this.events = const [],
@@ -12,6 +30,7 @@ final class CalendarState extends Equatable {
     this.errorMessage,
     this.viewMode = CalendarViewMode.week,
     this.focusedDate,
+    this.pendingOpen,
     this.ownerEmail,
     this.ownerDisplayName,
     this.ownCalendarEnabled = true,
@@ -29,6 +48,9 @@ final class CalendarState extends Equatable {
   final String? errorMessage;
   final CalendarViewMode viewMode;
   final DateTime? focusedDate;
+
+  /// Запрос открыть тултип события. Страница календаря забирает его один раз.
+  final CalendarFocusRequest? pendingOpen;
   final String? ownerEmail;
   final String? ownerDisplayName;
   final bool ownCalendarEnabled;
@@ -86,6 +108,7 @@ final class CalendarState extends Equatable {
     String? Function()? errorMessage,
     CalendarViewMode? viewMode,
     DateTime? Function()? focusedDate,
+    CalendarFocusRequest? Function()? pendingOpen,
     String? Function()? ownerEmail,
     String? Function()? ownerDisplayName,
     bool? ownCalendarEnabled,
@@ -103,6 +126,7 @@ final class CalendarState extends Equatable {
       errorMessage: errorMessage != null ? errorMessage() : this.errorMessage,
       viewMode: viewMode ?? this.viewMode,
       focusedDate: focusedDate != null ? focusedDate() : this.focusedDate,
+      pendingOpen: pendingOpen != null ? pendingOpen() : this.pendingOpen,
       ownerEmail: ownerEmail != null ? ownerEmail() : this.ownerEmail,
       ownerDisplayName: ownerDisplayName != null
           ? ownerDisplayName()
@@ -163,6 +187,7 @@ final class CalendarState extends Equatable {
     errorMessage,
     viewMode,
     focusedDate,
+    pendingOpen,
     ownerEmail,
     ownerDisplayName,
     ownCalendarEnabled,

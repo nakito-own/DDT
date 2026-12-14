@@ -23,7 +23,9 @@ import '../theme/ddt_theme.dart';
 import '../theme/ddt_typography.dart';
 import '../utils/calendar_body_html.dart';
 import '../utils/ddt_toast.dart';
+import 'calendar_event_card.dart';
 import 'ddt_adaptive.dart';
+import 'ddt_dialog.dart';
 import 'ddt_arrow_tooltip.dart';
 import 'ddt_icon.dart';
 import 'ddt_side_panel.dart';
@@ -285,6 +287,7 @@ class _CalendarEventTooltipState extends State<CalendarEventTooltip> {
   late CalendarEvent _event;
   bool _loadingDetail = false;
   CalendarEventResponseAction? _pendingAction;
+  Future<void>? _detailLoad;
 
   @override
   void initState() {
@@ -293,7 +296,11 @@ class _CalendarEventTooltipState extends State<CalendarEventTooltip> {
     _loadDetail();
   }
 
-  Future<void> _loadDetail() async {
+  Future<void> _loadDetail() {
+    return _detailLoad ??= _fetchDetail();
+  }
+
+  Future<void> _fetchDetail() async {
     if (_event.detailLoaded || _event.isColleague || _event.isLimited) return;
     setState(() => _loadingDetail = true);
     try {
@@ -352,7 +359,11 @@ class _CalendarEventTooltipState extends State<CalendarEventTooltip> {
     );
   }
 
-  void _edit(CalendarState calendar) {
+  Future<void> _edit(CalendarState calendar) async {
+    if (!_event.detailLoaded && !_event.isColleague && !_event.isLimited) {
+      await _loadDetail();
+      if (!mounted) return;
+    }
     final draft = EventCreateDraft.fromEvent(
       _event,
       ownerEmail: calendar.ownerEmail,
@@ -360,6 +371,24 @@ class _CalendarEventTooltipState extends State<CalendarEventTooltip> {
     final router = GoRouter.of(context);
     widget.onClose();
     router.push(RoutePaths.calendarNew, extra: draft);
+  }
+
+  Future<void> _delete() async {
+    final navigator = Navigator.of(context, rootNavigator: true);
+    final bloc = context.read<CalendarBloc>();
+    final eventId = _event.id;
+    final subject = _event.subject.trim();
+    final confirmed = await showDdtConfirm(
+      navigator.context,
+      title: 'Удалить событие?',
+      message: subject.isEmpty
+          ? 'Событие будет удалено из календаря.'
+          : '«$subject» будет удалено из календаря.',
+    );
+    if (confirmed != true || !mounted) return;
+    bloc.add(CalendarEventDeleteRequested(eventId: eventId));
+    DdtToast.show(message: 'Событие удаляется...', type: ToastType.info);
+    widget.onClose();
   }
 
   String _responseSuccessMessage(CalendarEventResponseAction action) {
@@ -511,11 +540,10 @@ class _CalendarEventTooltipState extends State<CalendarEventTooltip> {
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
                         Expanded(
-                          child: Text(
-                            _event.subject,
+                          child: CalendarEventSubjectText(
+                            subject: _event.subject,
                             textAlign: TextAlign.start,
                             maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
                             style: DdtTheme.style(
                               fontSize: DdtTypography.panelTitleSize,
                               fontWeight: FontWeight.w700,
@@ -524,12 +552,19 @@ class _CalendarEventTooltipState extends State<CalendarEventTooltip> {
                             ),
                           ),
                         ),
-                        if (canEdit)
+                        if (canEdit) ...[
                           _TooltipIconButton(
                             icon: DdtIcons.edit,
                             tooltip: 'Редактировать',
                             onTap: () => _edit(state),
                           ),
+                          _TooltipIconButton(
+                            icon: DdtIcons.trash,
+                            tooltip: 'Удалить',
+                            color: DdtTheme.dangerColor,
+                            onTap: _delete,
+                          ),
+                        ],
                         _TooltipIconButton(
                           icon: DdtIcons.close,
                           tooltip: 'Закрыть',
@@ -633,6 +668,66 @@ String _dayHeading(DateTime date) {
   return '${_weekdays[date.weekday - 1]}, ${date.day} ${_months[date.month - 1]}';
 }
 
+const _pendingResponseColor = Color(0xFF8E95A3);
+
+class _AttendeeResponseMark {
+  const _AttendeeResponseMark(this.icon, this.color, this.label);
+
+  final IconData icon;
+  final Color color;
+  final String label;
+}
+
+_AttendeeResponseMark _attendeeResponseMark(String? responseType) {
+  return switch (responseType) {
+    'Accept' => const _AttendeeResponseMark(
+      DdtIcons.checkCircle,
+      DdtTheme.successColor,
+      'Принято',
+    ),
+    'Organizer' => const _AttendeeResponseMark(
+      DdtIcons.checkCircle,
+      DdtTheme.successColor,
+      'Организатор',
+    ),
+    'Decline' => const _AttendeeResponseMark(
+      DdtIcons.closeCircle,
+      DdtTheme.dangerColor,
+      'Отклонено',
+    ),
+    'Tentative' => const _AttendeeResponseMark(
+      DdtIcons.clock,
+      _pendingResponseColor,
+      'Предварительно',
+    ),
+    _ => const _AttendeeResponseMark(
+      DdtIcons.clock,
+      _pendingResponseColor,
+      'Нет ответа',
+    ),
+  };
+}
+
+class _AttendeeChip extends StatelessWidget {
+  const _AttendeeChip({required this.attendee});
+
+  final CalendarAttendee attendee;
+
+  @override
+  Widget build(BuildContext context) {
+    final mark = _attendeeResponseMark(attendee.responseType);
+    return DdtUserChip(
+      name: attendee.name,
+      email: attendee.email,
+      avatarSize: 22,
+      fontSize: DdtTypography.labelSize,
+      statusIcon: mark.icon,
+      statusColor: mark.color,
+      statusTooltip: mark.label,
+    );
+  }
+}
+
 class _AttendeeChips extends StatefulWidget {
   const _AttendeeChips({required this.attendees});
 
@@ -656,13 +751,7 @@ class _AttendeeChipsState extends State<_AttendeeChips> {
       runSpacing: 6.h,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        for (final attendee in visible)
-          DdtUserChip(
-            name: attendee.name,
-            email: attendee.email,
-            avatarSize: 22,
-            fontSize: DdtTypography.labelSize,
-          ),
+        for (final attendee in visible) _AttendeeChip(attendee: attendee),
         if (hidden)
           _MoreAttendeesButton(onTap: () => setState(() => _expanded = true)),
       ],
@@ -888,11 +977,13 @@ class _TooltipIconButton extends StatelessWidget {
     required this.icon,
     required this.tooltip,
     required this.onTap,
+    this.color,
   });
 
   final IconData icon;
   final String tooltip;
   final VoidCallback onTap;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
@@ -906,7 +997,7 @@ class _TooltipIconButton extends StatelessWidget {
           child: DdtIcon(
             icon,
             size: 15.sp,
-            color: DdtTheme.sidePanelTextSecondary(context),
+            color: color ?? DdtTheme.sidePanelTextSecondary(context),
             semanticLabel: tooltip,
           ),
         ),
@@ -1158,11 +1249,7 @@ class CalendarResponseActions extends StatelessWidget {
         ],
       );
     }
-    return Wrap(
-      spacing: 8.w,
-      runSpacing: 8.h,
-      children: buttons,
-    );
+    return Wrap(spacing: 8.w, runSpacing: 8.h, children: buttons);
   }
 }
 
@@ -1353,7 +1440,7 @@ class _FrostedGlass extends StatelessWidget {
                   )
                 : null,
           ),
-            child: Material(
+          child: Material(
             type: MaterialType.transparency,
             child: InkWell(
               onTap: onTap,

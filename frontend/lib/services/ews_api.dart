@@ -348,6 +348,67 @@ class EwsApi {
     );
   }
 
+  Future<CalendarEvent> updateCalendarEvent({
+    required String eventId,
+    required String subject,
+    required DateTime start,
+    required DateTime end,
+    String? location,
+    String? body,
+    List<CalendarPerson> attendees = const [],
+    List<CalendarPerson> optionalAttendees = const [],
+    bool isMeeting = false,
+    bool syncDetails = false,
+  }) async {
+    final response = await _client.post(
+      '/api/owa/calendar/events/update',
+      body: {
+        'event_id': eventId,
+        'subject': subject,
+        'start': start.toIso8601String(),
+        'end': end.toIso8601String(),
+        'location': location ?? '',
+        'body': body ?? '',
+        'attendees': [
+          for (final person in attendees)
+            {'email': person.email, 'display_name': person.displayName},
+        ],
+        'optional_attendees': [
+          for (final person in optionalAttendees)
+            {'email': person.email, 'display_name': person.displayName},
+        ],
+        'is_meeting': isMeeting,
+        'sync_details': syncDetails,
+      },
+    );
+    if (response.statusCode != 200) {
+      throw Exception(_readError(response) ?? 'Не удалось сохранить событие');
+    }
+    final data = ApiClient.decodeMap(response);
+    return CalendarEvent(
+      id: data['id'] as String? ?? eventId,
+      subject: data['subject'] as String? ?? subject,
+      start: data['start'] != null
+          ? DateTime.parse(data['start'] as String)
+          : start,
+      end: data['end'] != null ? DateTime.parse(data['end'] as String) : end,
+      location: data['location'] as String? ?? location,
+      organizer: null,
+      isMeeting: data['is_meeting'] as bool? ?? isMeeting,
+      body: body,
+    );
+  }
+
+  Future<void> deleteCalendarEvent(String eventId) async {
+    final response = await _client.post(
+      '/api/owa/calendar/events/delete',
+      body: {'event_id': eventId},
+    );
+    if (response.statusCode != 200) {
+      throw Exception(_readError(response) ?? 'Не удалось удалить событие');
+    }
+  }
+
   Future<CalendarEvent> respondToCalendarEvent(
     String eventId,
     CalendarEventResponseAction action,

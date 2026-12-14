@@ -636,21 +636,7 @@ class OwaClient {
     if (!end.isAfter(start)) {
       throw Exception('Окончание должно быть позже начала');
     }
-    final invited = [
-      for (final person in attendees)
-        if (person.email.trim().isNotEmpty)
-          {
-            '__type': 'AttendeeType:#Exchange',
-            'Mailbox': {
-              '__type': 'EmailAddress:#Exchange',
-              'Name': person.displayName.trim().isEmpty
-                  ? person.email.trim()
-                  : person.displayName.trim(),
-              'EmailAddress': person.email.trim(),
-              'RoutingType': 'SMTP',
-            },
-          },
-    ];
+    final invited = _requiredAttendees(attendees);
     final json = await _call('CreateItem', {
       '__type': 'CreateItemJsonRequest:#Exchange',
       'Header': owaHeader(),
@@ -706,6 +692,221 @@ class OwaClient {
       location: location,
       organizer: null,
     );
+  }
+
+  Future<CalendarEvent> updateCalendarEvent({
+    required String eventId,
+    required String subject,
+    required DateTime start,
+    required DateTime end,
+    String? location,
+    String? body,
+    List<CalendarPerson> attendees = const [],
+    List<CalendarPerson> optionalAttendees = const [],
+    bool isMeeting = false,
+    bool syncDetails = false,
+  }) async {
+    if (eventId.trim().isEmpty) {
+      throw Exception('Событие не найдено');
+    }
+    if (!end.isAfter(start)) {
+      throw Exception('Окончание должно быть позже начала');
+    }
+    final existing = await _call('GetItem', _calendarItemBody(eventId));
+    final current = firstItem(existing);
+    final currentId = current == null ? null : asMap(current['ItemId']);
+    var id = currentId?['Id'] as String? ?? eventId;
+    var changeKey = currentId?['ChangeKey'] as String?;
+
+    final invited = _requiredAttendees(attendees);
+    final optional = _requiredAttendees(optionalAttendees);
+    final meeting =
+        isMeeting ||
+        _itemIsMeeting(current) ||
+        invited.isNotEmpty ||
+        optional.isNotEmpty;
+    // Nullable-перечисление OWA читает только число. Строка остаётся null,
+    // и Exchange отвечает ErrorSendMeetingInvitationsOrCancellationsRequired.
+    // SendToNone = 0, SendToAllAndSaveCopy = 3.
+    // SaveOnly = 0, SendAndSaveCopy = 2.
+    final invitations = meeting ? 3 : 0;
+    final messageDisposition = meeting ? 2 : 0;
+    final touchAttendees = syncDetails && meeting;
+    final place = location?.trim() ?? '';
+    final text = body?.trim() ?? '';
+    final updateBody = syncDetails || text.isNotEmpty;
+    final hadLocation =
+        current != null &&
+        (locationOf(current['Location'])?.trim().isNotEmpty ?? false);
+    final updates = <Map<String, dynamic>>[
+      _calendarSetField('calendar:End', {'End': owaTimestamp(end)}),
+      _calendarSetField('calendar:Start', {'Start': owaTimestamp(start)}),
+      _calendarSetField('item:Subject', {'Subject': subject}),
+      if (place.isEmpty && hadLocation)
+        _calendarDeleteField('calendar:Location')
+      else if (place.isNotEmpty)
+        _calendarSetField('calendar:Location', {
+          'Location': {
+            '__type': 'EnhancedLocation:#Exchange',
+            'DisplayName': place,
+          },
+        }),
+      if (updateBody)
+        _calendarSetField('item:Body', {
+          'Body': {
+            '__type': 'BodyContentType:#Exchange',
+            'BodyType': 'Text',
+            'Value': text,
+          },
+        }),
+      if (touchAttendees)
+        _calendarSetField('calendar:RequiredAttendees', {
+          'RequiredAttendees': invited,
+        }),
+      if (touchAttendees)
+        _calendarSetField('calendar:OptionalAttendees', {
+          'OptionalAttendees': optional,
+        }),
+    ];
+
+    final currentEnd = current == null ? null : parseOwaDate(current['End']);
+    if (currentEnd != null && !start.isBefore(currentEnd)) {
+      final movedId = await _updateCalendarItem(
+        id: id,
+        changeKey: changeKey,
+        invitations: invitations,
+        messageDisposition: messageDisposition,
+        updates: [
+          _calendarSetField('calendar:End', {'End': owaTimestamp(end)}),
+        ],
+      );
+      if (movedId != null && movedId.isNotEmpty) id = movedId;
+      final refreshed = firstItem(
+        await _call('GetItem', _calendarItemBody(id)),
+      );
+      final refreshedId = refreshed == null ? null : asMap(refreshed['ItemId']);
+      id = refreshedId?['Id'] as String? ?? id;
+      changeKey = refreshedId?['ChangeKey'] as String? ?? changeKey;
+    }
+
+    final savedId = await _updateCalendarItem(
+      id: id,
+      changeKey: changeKey,
+      invitations: invitations,
+      messageDisposition: messageDisposition,
+      updates: updates,
+    );
+    if (savedId != null && savedId.isNotEmpty) id = savedId;
+
+    try {
+      final json = await _call('GetItem', _calendarItemBody(id));
+      final item = firstItem(json);
+      if (item != null) {
+        final event = calendarEventFromOwaItem(item);
+        return event.copyWith(
+          id: event.id.isEmpty ? id : event.id,
+          subject: event.subject == '(без темы)' ? subject : event.subject,
+          start: event.start ?? start,
+          end: event.end ?? end,
+          location: event.location ?? (place.isEmpty ? null : place),
+          body: event.body ?? (updateBody ? text : null),
+        );
+      }
+    } catch (_) {}
+
+    return CalendarEvent(
+      id: id,
+      subject: subject,
+      start: start,
+      end: end,
+      location: place.isEmpty ? null : place,
+      organizer: null,
+      isMeeting: meeting,
+      body: updateBody ? text : null,
+      attendees: [
+        for (final person in attendees)
+          if (person.email.trim().isNotEmpty)
+            CalendarAttendee(
+              name: person.displayName.trim().isEmpty
+                  ? person.email.trim()
+                  : person.displayName.trim(),
+              email: person.email.trim(),
+            ),
+        for (final person in optionalAttendees)
+          if (person.email.trim().isNotEmpty)
+            CalendarAttendee(
+              name: person.displayName.trim().isEmpty
+                  ? person.email.trim()
+                  : person.displayName.trim(),
+              email: person.email.trim(),
+              optional: true,
+            ),
+      ],
+      detailLoaded: syncDetails,
+    );
+  }
+
+  Future<String?> _updateCalendarItem({
+    required String id,
+    required String? changeKey,
+    required int invitations,
+    required int messageDisposition,
+    required List<Map<String, dynamic>> updates,
+  }) async {
+    try {
+      return await _postCalendarUpdate(
+        id: id,
+        changeKey: changeKey,
+        invitations: invitations,
+        messageDisposition: messageDisposition,
+        updates: updates,
+      );
+    } catch (error) {
+      if (!_meetingAttributeMissing(error) || invitations == 3) {
+        rethrow;
+      }
+      return _postCalendarUpdate(
+        id: id,
+        changeKey: changeKey,
+        invitations: 3,
+        messageDisposition: 2,
+        updates: updates,
+      );
+    }
+  }
+
+  Future<String?> _postCalendarUpdate({
+    required String id,
+    required String? changeKey,
+    required int invitations,
+    required int messageDisposition,
+    required List<Map<String, dynamic>> updates,
+  }) async {
+    final json = await _call('UpdateItem', {
+      '__type': 'UpdateItemJsonRequest:#Exchange',
+      'Header': owaHeader('V2017_08_18'),
+      'Body': {
+        '__type': 'UpdateItemRequest:#Exchange',
+        'ConflictResolution': 'AlwaysOverwrite',
+        'MessageDisposition': messageDisposition,
+        'SendMeetingInvitationsOrCancellations': invitations,
+        'SuppressReadReceipts': true,
+        'ItemChanges': [
+          {
+            '__type': 'ItemChange:#Exchange',
+            'ItemId': {
+              '__type': 'ItemId:#Exchange',
+              'Id': id,
+              if (changeKey != null && changeKey.isNotEmpty)
+                'ChangeKey': changeKey,
+            },
+            'Updates': updates,
+          },
+        ],
+      },
+    });
+    final item = firstItem(json);
+    return item == null ? null : itemIdOf(item);
   }
 
   Future<CalendarEvent> respondToCalendarEvent(
@@ -1224,6 +1425,57 @@ Map<String, dynamic>? firstItem(Map<String, dynamic> json) {
 
 String? itemIdOf(Map<String, dynamic> item) {
   return asMap(item['ItemId'])?['Id'] as String?;
+}
+
+bool _itemIsMeeting(Map<String, dynamic>? item) {
+  if (item == null) return false;
+  final flag = item['IsMeeting'];
+  if (flag == true || flag == 'True') return true;
+  for (final key in ['RequiredAttendees', 'OptionalAttendees']) {
+    final people = item[key];
+    if (people is List && people.isNotEmpty) return true;
+  }
+  return false;
+}
+
+bool _meetingAttributeMissing(Object error) {
+  return error.toString().contains('SendMeetingInvitationsOrCancellations');
+}
+
+List<Map<String, dynamic>> _requiredAttendees(List<CalendarPerson> attendees) {
+  return [
+    for (final person in attendees)
+      if (person.email.trim().isNotEmpty)
+        {
+          '__type': 'AttendeeType:#Exchange',
+          'Mailbox': {
+            '__type': 'EmailAddress:#Exchange',
+            'Name': person.displayName.trim().isEmpty
+                ? person.email.trim()
+                : person.displayName.trim(),
+            'EmailAddress': person.email.trim(),
+            'RoutingType': 'SMTP',
+          },
+        },
+  ];
+}
+
+Map<String, dynamic> _calendarSetField(
+  String fieldUri,
+  Map<String, dynamic> values,
+) {
+  return {
+    '__type': 'SetItemField:#Exchange',
+    'Path': {'__type': 'PropertyUri:#Exchange', 'FieldURI': fieldUri},
+    'Item': {'__type': 'CalendarItem:#Exchange', ...values},
+  };
+}
+
+Map<String, dynamic> _calendarDeleteField(String fieldUri) {
+  return {
+    '__type': 'DeleteItemField:#Exchange',
+    'Path': {'__type': 'PropertyUri:#Exchange', 'FieldURI': fieldUri},
+  };
 }
 
 class MailItemIdentity {
