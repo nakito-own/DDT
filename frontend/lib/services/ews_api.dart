@@ -15,6 +15,7 @@ import '../utils/client_device.dart';
 import 'api_client.dart';
 import 'attachment_download.dart';
 import 'owa_client.dart';
+import 'owa_extension_bridge.dart';
 
 class EwsSession {
   const EwsSession({
@@ -59,6 +60,18 @@ class EwsApi {
     required String email,
     required bool rememberMe,
   }) async {
+    final useClientOwa =
+        owaExtensionBridge.isSupported &&
+        await owaExtensionBridge.isAvailable();
+
+    if (useClientOwa) {
+      await owaExtensionBridge.login(
+        username: username,
+        password: password,
+        email: email,
+      );
+    }
+
     final device = readClientDevice();
     final response = await _client.post(
       '/api/ews/auth/login',
@@ -71,6 +84,7 @@ class EwsApi {
         'remember_me': rememberMe,
         'device_name': device.name,
         'os_name': device.os,
+        if (useClientOwa) 'auth_mode': 'client_owa',
       },
     );
 
@@ -80,6 +94,13 @@ class EwsApi {
         throw Exception(detail ?? 'Неверный логин или пароль');
       }
       if (response.statusCode == 502) {
+        if (owaExtensionBridge.isSupported && !useClientOwa) {
+          throw Exception(
+            detail ??
+                'Exchange с сервера недоступен. Установите расширение '
+                    'Ctatyc OWA Bridge и войдите снова.',
+          );
+        }
         throw Exception(
           detail ??
               'Exchange временно недоступен. Проверьте VPN и попробуйте снова.',
@@ -142,10 +163,16 @@ class EwsApi {
   }
 
   Future<void> logout() async {
-    await _client.post('/api/ews/auth/logout');
-    _owa.clear();
-    _accountEmail = null;
-    await _client.clearSessionToken();
+    try {
+      await _client.post('/api/ews/auth/logout');
+    } finally {
+      if (owaExtensionBridge.isSupported) {
+        await owaExtensionBridge.logout();
+      }
+      _owa.clear();
+      _accountEmail = null;
+      await _client.clearSessionToken();
+    }
   }
 
   Future<EwsSession?> restoreSession() async {
@@ -173,8 +200,14 @@ class EwsApi {
       return null;
     }
 
+    // Client-side OWA sessions keep mail alive in the extension; backend
+    // refresh may soft-fail when the VPS still cannot reach Exchange.
     final response = await _client.post('/api/ews/auth/refresh');
     if (response.statusCode != 200) {
+      if (owaExtensionBridge.isSupported &&
+          await owaExtensionBridge.isAvailable()) {
+        return fetchMe();
+      }
       return null;
     }
     final data = ApiClient.decodeMap(response);

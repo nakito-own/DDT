@@ -8,11 +8,13 @@ import '../models/contact.dart';
 import '../models/mail_inbox_options.dart';
 import '../models/mail_message.dart';
 import 'api_client.dart';
+import 'owa_extension_bridge.dart';
 
 const owaTimeZoneId = 'Belarus Standard Time';
 
 /// Talks to Outlook Web App `service.svc` using the same JSON actions as the
-/// official OWA client. The backend only attaches NTLM credentials.
+/// official OWA client. On web with the Chrome bridge installed, calls go
+/// straight to owa.mos.ru from the browser; otherwise the backend proxies.
 class OwaClient {
   OwaClient(this._client);
 
@@ -1109,6 +1111,22 @@ class OwaClient {
     Map<String, dynamic> body, {
     bool strict = true,
   }) async {
+    final decoded = await _invoke(action, body);
+    if (strict) {
+      ensureOwaSuccess(decoded);
+    }
+    return decoded;
+  }
+
+  Future<Map<String, dynamic>> _invoke(
+    String action,
+    Map<String, dynamic> body,
+  ) async {
+    if (owaExtensionBridge.isSupported &&
+        await owaExtensionBridge.isAvailable()) {
+      return owaExtensionBridge.callService(action: action, body: body);
+    }
+
     final response = await _client.post(
       '/api/owa/service',
       query: {'action': action},
@@ -1125,9 +1143,6 @@ class OwaClient {
     }
     if (decoded is! Map<String, dynamic>) {
       throw Exception('Неожиданный ответ OWA');
-    }
-    if (strict) {
-      ensureOwaSuccess(decoded);
     }
     return decoded;
   }

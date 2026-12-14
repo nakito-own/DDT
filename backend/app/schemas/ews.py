@@ -23,6 +23,8 @@ class LoginRequest(BaseModel):
     remember_me: bool = True
     device_name: str | None = Field(default=None, max_length=255)
     os_name: str | None = Field(default=None, max_length=128)
+    # client_owa — пароль уже проверен расширением в браузере; VPS не ходит в EWS.
+    auth_mode: str | None = Field(default=None, max_length=32)
 
 
 class SessionDeviceRequest(BaseModel):

@@ -38,6 +38,8 @@ class Settings(BaseSettings):
     ews_notification_stream_timeout: int = 1
     ews_notification_poll_interval: int = 15
     ews_notification_pull_timeout: int = 10
+    # Allow DDT session creation after the Chrome extension verified OWA login.
+    ews_allow_client_owa_login: bool = True
 
     google_sheets_spreadsheet_id: str = "1BNbGKCTTia0DQiM01AP1FYQe0paywTen56AQgCpz-tw"
     google_sheets_sheet_name: str = "Заявки"
