@@ -21,11 +21,22 @@ self.addEventListener('notificationclick', (event) => {
   event.waitUntil(openFromNotification(data));
 });
 
+// The worker is registered under /ddt-notifications/, so matchAll cannot see
+// the app window. A broadcast reaches every open tab on this origin; the
+// visible tab acknowledges and navigates. A new window is only a fallback.
 async function openFromNotification(data) {
   const payload = {
     source: MESSAGE_SOURCE,
     notification: data,
   };
+  if (await focusExistingClient(payload)) return;
+  if (await deliverToOpenPage(payload)) return;
+  if (data.launchUrl && self.clients.openWindow) {
+    await self.clients.openWindow(data.launchUrl);
+  }
+}
+
+async function focusExistingClient(payload) {
   const windows = await self.clients.matchAll({
     type: 'window',
     includeUncontrolled: true,
@@ -37,10 +48,34 @@ async function openFromNotification(data) {
     client.postMessage(payload);
     if ('focus' in client) {
       await client.focus();
-      return;
+      return true;
     }
   }
-  if (data.launchUrl && self.clients.openWindow) {
-    await self.clients.openWindow(data.launchUrl);
-  }
+  return false;
+}
+
+function deliverToOpenPage(payload) {
+  return new Promise((resolve) => {
+    let channel;
+    try {
+      channel = new BroadcastChannel(MESSAGE_SOURCE);
+    } catch (error) {
+      resolve(false);
+      return;
+    }
+    const timer = setTimeout(() => {
+      channel.close();
+      resolve(false);
+    }, 400);
+    channel.onmessage = (event) => {
+      const message = event.data;
+      if (!message || message.source !== MESSAGE_SOURCE || message.ack !== true) {
+        return;
+      }
+      clearTimeout(timer);
+      channel.close();
+      resolve(true);
+    };
+    channel.postMessage(payload);
+  });
 }

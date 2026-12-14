@@ -49,6 +49,44 @@ void main() {
     expect(settled.isLoading, isFalse);
   });
 
+  test(
+    'opening a loaded event focuses its day and asks for a tooltip',
+    () async {
+      final api = _FakeEwsApi();
+      final bloc = CalendarBloc(api: api);
+      addTearDown(bloc.close);
+
+      final start = DateTime(2026, 12, 15, 15);
+      final event = eventOn(start);
+      api.nextEvents = [event];
+      bloc.add(const CalendarEventsLoadRequested());
+      await bloc.stream.firstWhere((state) => state.events.isNotEmpty);
+
+      api.nextEvents = [eventOn(DateTime(2026, 1, 1, 9))];
+      bloc.add(
+        CalendarEventOpenRequested(
+          eventId: event.id,
+          subject: event.subject,
+          start: start,
+        ),
+      );
+
+      final opened = await bloc.stream.firstWhere(
+        (state) => state.pendingOpen != null,
+      );
+      expect(opened.pendingOpen!.eventId, event.id);
+      expect(opened.pendingOpen!.subject, event.subject);
+      expect(opened.focusedDate, start);
+      expect(opened.events.single.id, event.id);
+
+      bloc.add(CalendarEventOpenConsumed(opened.pendingOpen!.token));
+      final cleared = await bloc.stream.firstWhere(
+        (state) => state.pendingOpen == null,
+      );
+      expect(cleared.focusedDate, start);
+    },
+  );
+
   test('forced refresh is the only path that sets isRefreshing', () async {
     final api = _FakeEwsApi();
     final bloc = CalendarBloc(api: api);
@@ -124,11 +162,19 @@ void main() {
     );
     final withColleague = await bloc.stream.firstWhere(
       (state) =>
-          state.colleagues.any((calendar) => calendar.email == 'ivanov@mos.ru') &&
+          state.colleagues.any(
+            (calendar) => calendar.email == 'ivanov@mos.ru',
+          ) &&
           !state.colleagues.first.isLoading,
     );
-    expect(withColleague.visibleEvents.any((event) => event.subject == 'Планёрка'), isTrue);
-    expect(withColleague.visibleEvents.any((event) => event.subject == 'Встреча'), isTrue);
+    expect(
+      withColleague.visibleEvents.any((event) => event.subject == 'Планёрка'),
+      isTrue,
+    );
+    expect(
+      withColleague.visibleEvents.any((event) => event.subject == 'Встреча'),
+      isTrue,
+    );
 
     bloc.add(
       const CalendarColleagueToggled(email: 'ivanov@mos.ru', enabled: false),
@@ -136,8 +182,14 @@ void main() {
     final hidden = await bloc.stream.firstWhere(
       (state) => state.colleagues.any((calendar) => !calendar.enabled),
     );
-    expect(hidden.visibleEvents.any((event) => event.subject == 'Планёрка'), isFalse);
-    expect(hidden.visibleEvents.any((event) => event.subject == 'Встреча'), isTrue);
+    expect(
+      hidden.visibleEvents.any((event) => event.subject == 'Планёрка'),
+      isFalse,
+    );
+    expect(
+      hidden.visibleEvents.any((event) => event.subject == 'Встреча'),
+      isTrue,
+    );
 
     bloc.add(const CalendarOwnToggled(enabled: false));
     final ownHidden = await bloc.stream.firstWhere(
@@ -198,6 +250,65 @@ void main() {
       isFalse,
     );
   });
+
+  test('editing an event replaces it instead of creating another', () async {
+    final api = _FakeEwsApi();
+    final bloc = CalendarBloc(api: api);
+    addTearDown(bloc.close);
+
+    final original = eventOn(DateTime(2026, 10, 6, 10));
+    final other = eventOn(DateTime(2026, 10, 6, 15));
+    api.nextEvents = [original, other];
+    bloc.add(const CalendarEventsLoadRequested());
+    await bloc.stream.firstWhere((state) => state.events.length == 2);
+
+    bloc.add(
+      CalendarEventUpdateRequested(
+        eventId: original.id,
+        subject: 'Перенесено',
+        start: DateTime(2026, 10, 7, 12),
+        end: DateTime(2026, 10, 7, 13),
+        location: 'Переговорка',
+      ),
+    );
+
+    final saved = await bloc.stream.firstWhere(
+      (state) =>
+          !state.isCreating &&
+          state.events.any((event) => event.subject == 'Перенесено'),
+    );
+    expect(saved.events, hasLength(2));
+    expect(saved.events.map((event) => event.id), contains(original.id));
+    expect(
+      saved.events.map((event) => event.id),
+      isNot(contains('${original.id}-copy')),
+    );
+    final updated = saved.events.singleWhere(
+      (event) => event.id == original.id,
+    );
+    expect(updated.subject, 'Перенесено');
+    expect(updated.location, 'Переговорка');
+    expect(api.lastUpdatedId, original.id);
+  });
+
+  test('deleting an event removes only that event', () async {
+    final api = _FakeEwsApi();
+    final bloc = CalendarBloc(api: api);
+    addTearDown(bloc.close);
+
+    final original = eventOn(DateTime(2026, 10, 6, 10));
+    final other = eventOn(DateTime(2026, 10, 6, 15));
+    api.nextEvents = [original, other];
+    bloc.add(const CalendarEventsLoadRequested());
+    await bloc.stream.firstWhere((state) => state.events.length == 2);
+
+    bloc.add(CalendarEventDeleteRequested(eventId: original.id));
+    final saved = await bloc.stream.firstWhere(
+      (state) => !state.isCreating && state.events.length == 1,
+    );
+    expect(saved.events.single.id, other.id);
+    expect(api.lastDeletedId, original.id);
+  });
 }
 
 class _FakeEwsApi extends EwsApi {
@@ -207,6 +318,37 @@ class _FakeEwsApi extends EwsApi {
   Completer<void>? holdNextFetch;
   Completer<void>? holdColleagueFetch;
   final Map<String, List<CalendarEvent>> colleagueEvents = {};
+  String? lastUpdatedId;
+  String? lastDeletedId;
+
+  @override
+  Future<void> deleteCalendarEvent(String eventId) async {
+    lastDeletedId = eventId;
+  }
+
+  @override
+  Future<CalendarEvent> updateCalendarEvent({
+    required String eventId,
+    required String subject,
+    required DateTime start,
+    required DateTime end,
+    String? location,
+    String? body,
+    List<CalendarPerson> attendees = const [],
+    List<CalendarPerson> optionalAttendees = const [],
+    bool isMeeting = false,
+    bool syncDetails = false,
+  }) async {
+    lastUpdatedId = eventId;
+    return CalendarEvent(
+      id: eventId,
+      subject: subject,
+      start: start,
+      end: end,
+      location: location,
+      organizer: null,
+    );
+  }
 
   @override
   Future<List<CalendarEvent>> fetchCalendarEvents({

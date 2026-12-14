@@ -8,6 +8,7 @@ import 'package:pointer_interceptor/pointer_interceptor.dart';
 import '../theme/ddt_theme.dart';
 import '../theme/ddt_typography.dart';
 import 'ddt_app_input.dart';
+import 'ddt_icon.dart';
 import 'ddt_scene_veil.dart';
 
 /// Fixed footprint of the standard confirm / prompt window.
@@ -29,11 +30,13 @@ class DdtDialogAction {
     required this.label,
     required this.onPressed,
     this.kind = DdtDialogActionKind.neutral,
+    this.icon,
   });
 
   final String label;
   final VoidCallback? onPressed;
   final DdtDialogActionKind kind;
+  final IconData? icon;
 }
 
 /// Centered modal with a fixed size, a dimmed page behind it,
@@ -597,13 +600,22 @@ class _DdtDialogButtonState extends State<_DdtDialogButton> {
             borderRadius: DdtTheme.inputControlBorderRadius,
             border: Border.fromBorderSide(side),
           ),
-          child: Text(
-            action.label,
-            style: DdtTheme.style(
-              fontSize: DdtTypography.bodySize,
-              fontWeight: FontWeight.w600,
-              color: foreground,
-            ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (action.icon != null) ...[
+                DdtIcon(action.icon!, size: 15, color: foreground),
+                const SizedBox(width: 7),
+              ],
+              Text(
+                action.label,
+                style: DdtTheme.style(
+                  fontSize: DdtTypography.bodySize,
+                  fontWeight: FontWeight.w600,
+                  color: foreground,
+                ),
+              ),
+            ],
           ),
         ),
       ),

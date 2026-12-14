@@ -22,6 +22,8 @@ import '../widgets/ddt_scroll_edge_fade.dart';
 import '../widgets/ddt_section_refresh.dart';
 import '../widgets/ddt_shell_metrics.dart';
 import '../theme/ddt_typography.dart';
+import '../utils/calendar_open.dart';
+import '../utils/ddt_toast.dart';
 
 class CalendarPage extends StatefulWidget {
   const CalendarPage({super.key});
@@ -30,10 +32,24 @@ class CalendarPage extends StatefulWidget {
   State<CalendarPage> createState() => _CalendarPageState();
 }
 
+const _plannerHeightPerMinute = 1.15;
+const _plannerTimeLineTopMargin = 12.0;
+
+double _plannerOffsetForTime(DateTime start) {
+  final local = start.toLocal();
+  final raw =
+      _plannerHeightPerMinute * (local.hour * 60 + local.minute) -
+      _plannerTimeLineTopMargin -
+      36;
+  return raw < 0 ? 0 : raw;
+}
+
 class _CalendarPageState extends State<CalendarPage> {
   late final EventsController _eventsController;
   double? _plannerVerticalScrollOffset;
   final Map<String, Event> _plannerEvents = {};
+  final _tooltipHostKey = GlobalKey();
+  int? _openedToken;
 
   @override
   void initState() {
@@ -48,6 +64,35 @@ class _CalendarPageState extends State<CalendarPage> {
     final bloc = context.read<CalendarBloc>();
     // Синхронизируем уже загруженные события при открытии раздела.
     _syncPlannerEvents(bloc.state.visibleEvents);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _openPendingEvent());
+  }
+
+  void _openPendingEvent() {
+    if (!mounted) return;
+    final bloc = context.read<CalendarBloc>();
+    final request = bloc.state.pendingOpen;
+    if (request == null || request.token == _openedToken) return;
+    _openedToken = request.token;
+    final match = findCalendarEventForOpen(
+      bloc.state.visibleEvents,
+      eventId: request.eventId,
+      subject: request.subject,
+      start: request.start,
+    );
+    final eventId = request.eventId?.trim();
+    final event =
+        match ??
+        (eventId == null || eventId.isEmpty
+            ? null
+            : calendarEventStub(
+                id: eventId,
+                subject: request.subject,
+                start: request.start,
+              ));
+    bloc.add(CalendarEventOpenConsumed(request.token));
+    if (event == null) return;
+    final host = _tooltipHostKey.currentContext ?? context;
+    showCalendarEventTooltip(host, event);
   }
 
   var _mobileDayRequested = false;
@@ -163,100 +208,123 @@ class _CalendarPageState extends State<CalendarPage> {
   Widget build(BuildContext context) {
     return BlocListener<CalendarBloc, CalendarState>(
       listenWhen: (previous, current) =>
-          previous.events != current.events ||
-          previous.colleagues != current.colleagues ||
-          previous.ownCalendarEnabled != current.ownCalendarEnabled ||
-          (previous.isRefreshing && !current.isRefreshing),
-      listener: (context, state) => _syncPlannerEvents(state.visibleEvents),
-      child: DdtAdaptiveSectionColumns(
-        sheetTitle: 'Календарь',
-        sheetIcon: DdtIcons.calendar,
-        sidebar: const CalendarSidebar(),
-        body: Stack(
-          fit: StackFit.expand,
-          children: [
-            BlocBuilder<CalendarBloc, CalendarState>(
-              buildWhen: (previous, current) =>
-                  (previous.isLoading && previous.events.isEmpty) !=
-                      (current.isLoading && current.events.isEmpty) ||
-                  previous.events.isEmpty != current.events.isEmpty ||
-                  ((previous.errorMessage != current.errorMessage) &&
-                      (previous.events.isEmpty || current.events.isEmpty)),
-              builder: (context, state) {
-                final compact = DdtAdaptive.isCompact(context);
-                final Widget content;
-                if (state.isLoading && state.events.isEmpty) {
-                  content = const Center(child: CircularProgressIndicator());
-                } else if (state.errorMessage != null && state.events.isEmpty) {
-                  content = _ErrorState(
-                    message: state.errorMessage!,
-                    onRetry: () => context.read<CalendarBloc>().add(
-                      const CalendarEventsLoadRequested(),
-                    ),
-                  );
-                } else {
-                  content = BlocBuilder<CalendarBloc, CalendarState>(
-                    buildWhen: (previous, current) =>
-                        previous.isRefreshing != current.isRefreshing,
-                    builder: (context, state) {
-                      return DdtSectionRefreshOverlay(
-                        isRefreshing: state.isRefreshing,
-                        child: BlocBuilder<CalendarBloc, CalendarState>(
-                          buildWhen: (previous, current) =>
-                              _calendarShellChanged(previous, current),
-                          builder: (context, state) {
-                            return _CalendarBody(
-                              state: state,
-                              eventsController: _eventsController,
-                              plannerInitialDate: _plannerInitialDate,
-                              plannerVerticalScrollOffset:
-                                  _plannerVerticalScrollOffset,
-                              onPlannerVerticalScrollOffset: (offset) {
-                                _plannerVerticalScrollOffset = offset;
-                              },
-                            );
-                          },
+          previous.pendingOpen?.token != current.pendingOpen?.token &&
+          current.pendingOpen != null,
+      listener: (context, state) {
+        WidgetsBinding.instance.addPostFrameCallback(
+          (_) => _openPendingEvent(),
+        );
+      },
+      child: BlocListener<CalendarBloc, CalendarState>(
+        listenWhen: (previous, current) =>
+            previous.isCreating &&
+            !current.isCreating &&
+            current.errorMessage != null,
+        listener: (context, state) {
+          DdtToast.show(message: state.errorMessage!, type: ToastType.error);
+        },
+        child: BlocListener<CalendarBloc, CalendarState>(
+          listenWhen: (previous, current) =>
+              previous.events != current.events ||
+              previous.colleagues != current.colleagues ||
+              previous.ownCalendarEnabled != current.ownCalendarEnabled ||
+              (previous.isRefreshing && !current.isRefreshing),
+          listener: (context, state) => _syncPlannerEvents(state.visibleEvents),
+          child: DdtAdaptiveSectionColumns(
+            sheetTitle: 'Календарь',
+            sheetIcon: DdtIcons.calendar,
+            sidebar: const CalendarSidebar(),
+            body: Stack(
+              fit: StackFit.expand,
+              children: [
+                BlocBuilder<CalendarBloc, CalendarState>(
+                  buildWhen: (previous, current) =>
+                      (previous.isLoading && previous.events.isEmpty) !=
+                          (current.isLoading && current.events.isEmpty) ||
+                      previous.events.isEmpty != current.events.isEmpty ||
+                      ((previous.errorMessage != current.errorMessage) &&
+                          (previous.events.isEmpty || current.events.isEmpty)),
+                  builder: (context, state) {
+                    final compact = DdtAdaptive.isCompact(context);
+                    final Widget content;
+                    if (state.isLoading && state.events.isEmpty) {
+                      content = const Center(
+                        child: CircularProgressIndicator(),
+                      );
+                    } else if (state.errorMessage != null &&
+                        state.events.isEmpty) {
+                      content = _ErrorState(
+                        message: state.errorMessage!,
+                        onRetry: () => context.read<CalendarBloc>().add(
+                          const CalendarEventsLoadRequested(),
                         ),
                       );
-                    },
-                  );
-                }
+                    } else {
+                      content = BlocBuilder<CalendarBloc, CalendarState>(
+                        buildWhen: (previous, current) =>
+                            previous.isRefreshing != current.isRefreshing,
+                        builder: (context, state) {
+                          return DdtSectionRefreshOverlay(
+                            isRefreshing: state.isRefreshing,
+                            child: BlocBuilder<CalendarBloc, CalendarState>(
+                              buildWhen: (previous, current) =>
+                                  _calendarShellChanged(previous, current),
+                              builder: (context, state) {
+                                return _CalendarBody(
+                                  state: state,
+                                  tooltipHostKey: _tooltipHostKey,
+                                  eventsController: _eventsController,
+                                  plannerInitialDate: _plannerInitialDate,
+                                  plannerVerticalScrollOffset:
+                                      _plannerVerticalScrollOffset,
+                                  onPlannerVerticalScrollOffset: (offset) {
+                                    _plannerVerticalScrollOffset = offset;
+                                  },
+                                );
+                              },
+                            ),
+                          );
+                        },
+                      );
+                    }
 
-                if (!compact) {
-                  return Padding(
-                    padding: DdtShellMetrics.fixedTopPadding(context),
-                    child: content,
-                  );
-                }
-                return DdtScrollEdgeFade(child: content);
-              },
-            ),
-            if (DdtAdaptive.isCompact(context)) ...[
-              Positioned(
-                top: DdtShellMetrics.maybeOf(context)?.contentInsetTop ?? 0,
-                left: 0,
-                right: 0,
-                child: const _CalendarCompactDateBar(),
-              ),
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: DdtAdaptive.floatingBottomBar(context)
-                    ? DdtMobileNavigationBar.clearance(context)
-                    : 0,
-                child: const Center(child: CalendarMobileViewBar()),
-              ),
-              Positioned(
-                right: DdtMobileNavigationBar.horizontalMargin(context),
-                bottom: DdtGlassFab.bottomOffset(context),
-                child: DdtGlassFab(
-                  icon: DdtIcons.add,
-                  tooltip: 'Новое событие',
-                  onPressed: () => openEventCreatePage(context),
+                    if (!compact) {
+                      return Padding(
+                        padding: DdtShellMetrics.fixedTopPadding(context),
+                        child: content,
+                      );
+                    }
+                    return DdtScrollEdgeFade(child: content);
+                  },
                 ),
-              ),
-            ],
-          ],
+                if (DdtAdaptive.isCompact(context)) ...[
+                  Positioned(
+                    top: DdtShellMetrics.maybeOf(context)?.contentInsetTop ?? 0,
+                    left: 0,
+                    right: 0,
+                    child: const _CalendarCompactDateBar(),
+                  ),
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: DdtAdaptive.floatingBottomBar(context)
+                        ? DdtMobileNavigationBar.clearance(context)
+                        : 0,
+                    child: const Center(child: CalendarMobileViewBar()),
+                  ),
+                  Positioned(
+                    right: DdtMobileNavigationBar.horizontalMargin(context),
+                    bottom: DdtGlassFab.bottomOffset(context),
+                    child: DdtGlassFab(
+                      icon: DdtIcons.add,
+                      tooltip: 'Новое событие',
+                      onPressed: () => openEventCreatePage(context),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -299,7 +367,11 @@ class _CalendarCompactDateBar extends StatelessWidget {
                 onPressed: () => context.read<CalendarBloc>().add(
                   const CalendarGoPreviousRequested(),
                 ),
-                icon: DdtIcon(DdtIcons.chevronLeft, size: 16.sp, color: foreground),
+                icon: DdtIcon(
+                  DdtIcons.chevronLeft,
+                  size: 16.sp,
+                  color: foreground,
+                ),
               ),
               Expanded(
                 child: state.viewMode == CalendarViewMode.day
@@ -400,6 +472,7 @@ class _ErrorState extends StatelessWidget {
 class _CalendarBody extends StatelessWidget {
   const _CalendarBody({
     required this.state,
+    required this.tooltipHostKey,
     required this.eventsController,
     required this.plannerInitialDate,
     required this.plannerVerticalScrollOffset,
@@ -407,6 +480,7 @@ class _CalendarBody extends StatelessWidget {
   });
 
   final CalendarState state;
+  final GlobalKey tooltipHostKey;
   final EventsController eventsController;
   final DateTime Function(DateTime, CalendarViewMode) plannerInitialDate;
   final double? plannerVerticalScrollOffset;
@@ -426,6 +500,7 @@ class _CalendarBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final mode = state.viewMode;
     final focused = state.effectiveFocusedDate;
+    final openStart = state.pendingOpen?.start;
     final calendar = ScrollConfiguration(
       behavior: const DdtWheelOnlyScrollBehavior(),
       child: mode == CalendarViewMode.month
@@ -437,12 +512,18 @@ class _CalendarBody extends StatelessWidget {
               daysShowed: state.plannerDaysShowed,
               maxNextDays: state.plannerMaxNextDays,
               showAllDayBar: state.visibleEvents.any(_spansMultipleDays),
-              preservedVerticalOffset: plannerVerticalScrollOffset,
+              preservedVerticalOffset: openStart == null
+                  ? plannerVerticalScrollOffset
+                  : _plannerOffsetForTime(openStart),
+              focusToken: state.pendingOpen?.token,
+              focusOffset: openStart == null
+                  ? null
+                  : _plannerOffsetForTime(openStart),
               onVerticalScrollOffset: onPlannerVerticalScrollOffset,
             ),
     );
 
-    return CalendarTooltipHost(child: calendar);
+    return CalendarTooltipHost(key: tooltipHostKey, child: calendar);
   }
 
   static String _plannerPeriodKey(DateTime focused, CalendarViewMode mode) {
@@ -596,7 +677,8 @@ class _CalendarBody extends StatelessWidget {
 
 bool _calendarShellChanged(CalendarState previous, CalendarState current) {
   if (previous.viewMode != current.viewMode ||
-      previous.focusedDate != current.focusedDate) {
+      previous.focusedDate != current.focusedDate ||
+      previous.pendingOpen?.token != current.pendingOpen?.token) {
     return true;
   }
   return _hasMultiDayEvent(previous.visibleEvents) !=
@@ -629,6 +711,8 @@ class _PlannerCalendar extends StatefulWidget {
     required this.showAllDayBar,
     required this.preservedVerticalOffset,
     required this.onVerticalScrollOffset,
+    this.focusToken,
+    this.focusOffset,
   });
 
   final EventsController eventsController;
@@ -638,14 +722,14 @@ class _PlannerCalendar extends StatefulWidget {
   final bool showAllDayBar;
   final double? preservedVerticalOffset;
   final ValueChanged<double> onVerticalScrollOffset;
+  final int? focusToken;
+  final double? focusOffset;
 
   @override
   State<_PlannerCalendar> createState() => _PlannerCalendarState();
 }
 
 class _PlannerCalendarState extends State<_PlannerCalendar> {
-  static const _heightPerMinute = 1.15;
-  static const _timeLineTopMargin = 12.0;
   static const _layoutRetryLimit = 8;
 
   final _plannerKey = GlobalKey<EventsPlannerState>();
@@ -656,9 +740,34 @@ class _PlannerCalendarState extends State<_PlannerCalendar> {
     _restoreOrAlignVerticalOffset();
   }
 
+  @override
+  void didUpdateWidget(covariant _PlannerCalendar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final token = widget.focusToken;
+    final offset = widget.focusOffset;
+    if (token != null && token != oldWidget.focusToken && offset != null) {
+      _jumpToOffset(offset);
+    }
+  }
+
   double _currentTimeOffset() {
     final now = DateTime.now();
-    return _heightPerMinute * (now.hour * 60 + now.minute) - _timeLineTopMargin;
+    return _plannerHeightPerMinute * (now.hour * 60 + now.minute) -
+        _plannerTimeLineTopMargin;
+  }
+
+  void _jumpToOffset(double target, [int attempt = 0]) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final controller = _plannerKey.currentState?.mainVerticalController;
+      if (controller == null || !controller.hasClients) {
+        if (attempt < _layoutRetryLimit) _jumpToOffset(target, attempt + 1);
+        return;
+      }
+      final next = target.clamp(0.0, controller.position.maxScrollExtent);
+      controller.jumpTo(next);
+      widget.onVerticalScrollOffset(next);
+    });
   }
 
   void _restoreOrAlignVerticalOffset([int attempt = 0]) {
@@ -674,7 +783,7 @@ class _PlannerCalendarState extends State<_PlannerCalendar> {
 
       final maxOffset = controller.position.maxScrollExtent;
       final viewport = controller.position.viewportDimension;
-      final dayHeight = _heightPerMinute * 60 * 24;
+      final dayHeight = _plannerHeightPerMinute * 60 * 24;
       final expectedMax = (dayHeight - viewport).clamp(0.0, double.infinity);
       final layoutReady = viewport > 0 && (expectedMax - maxOffset).abs() <= 48;
       if (!layoutReady && attempt < _layoutRetryLimit) {
@@ -692,7 +801,7 @@ class _PlannerCalendarState extends State<_PlannerCalendar> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    const heightPerMinute = _heightPerMinute;
+    const heightPerMinute = _plannerHeightPerMinute;
     const timesWidth = 48.0;
     const headerHeight = 48.0;
     const fullDayBarHeight = 32.0;
@@ -700,7 +809,8 @@ class _PlannerCalendarState extends State<_PlannerCalendar> {
     final now = DateTime.now();
     final initialScroll =
         widget.preservedVerticalOffset ??
-        heightPerMinute * (now.hour * 60 + now.minute) - _timeLineTopMargin;
+        heightPerMinute * (now.hour * 60 + now.minute) -
+            _plannerTimeLineTopMargin;
 
     final textSecondary = DdtTheme.taskCardTextSecondary(context);
     final compact = DdtAdaptive.isCompact(context);
@@ -900,60 +1010,60 @@ class _MonthCalendarState extends State<_MonthCalendar> {
     return Padding(
       padding: EdgeInsets.only(top: compact ? belowBar + 48 : 0),
       child: ClipRRect(
-      borderRadius: compact ? BorderRadius.zero : DdtTheme.radius,
-      child: Theme(
-        data: theme.copyWith(
-          appBarTheme: theme.appBarTheme.copyWith(
-            backgroundColor: Colors.transparent,
-          ),
-        ),
-        child: EventsMonths(
-          key: _monthsKey,
-          controller: widget.eventsController,
-          initialMonth: _visibleMonth,
-          automaticAdjustScrollToStartOfMonth: false,
-          onMonthChange: _onMonthChange,
-          weekParam: WeekParam(
-            startOfWeekDay: CalendarState.startOfWeekDay,
-            headerHeight: 36,
-            weekHeight: 108,
-            headerDayText: (dayOfMonth) {
-              final index = (dayOfMonth - 1) % 7;
-              return _CalendarBody._weekDayFullLabels[index];
-            },
-            headerStyle: DdtTypography.style(
-              size: DdtTypography.captionSize,
-              fontWeight: FontWeight.w600,
-              color: textSecondary,
+        borderRadius: compact ? BorderRadius.zero : DdtTheme.radius,
+        child: Theme(
+          data: theme.copyWith(
+            appBarTheme: theme.appBarTheme.copyWith(
+              backgroundColor: Colors.transparent,
             ),
           ),
-          daysParam: DaysParam(
-            headerHeight: 22,
-            eventHeight: 28,
-            eventSpacing: 2,
-            dayHeaderTextBuilder: (day) => '${day.day}',
-            dayEventBuilder: (event, width, height) =>
-                _CalendarBody.buildMonthEvent(context, event, width, height),
-            dayMoreEventsBuilder: (count, _) => Align(
-              alignment: Alignment.centerLeft,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                child: Text(
-                  'ещё $count',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: DdtTypography.style(
-                    size: DdtTypography.captionSize,
-                    fontWeight: FontWeight.w600,
-                    color: textSecondary,
+          child: EventsMonths(
+            key: _monthsKey,
+            controller: widget.eventsController,
+            initialMonth: _visibleMonth,
+            automaticAdjustScrollToStartOfMonth: false,
+            onMonthChange: _onMonthChange,
+            weekParam: WeekParam(
+              startOfWeekDay: CalendarState.startOfWeekDay,
+              headerHeight: 36,
+              weekHeight: 108,
+              headerDayText: (dayOfMonth) {
+                final index = (dayOfMonth - 1) % 7;
+                return _CalendarBody._weekDayFullLabels[index];
+              },
+              headerStyle: DdtTypography.style(
+                size: DdtTypography.captionSize,
+                fontWeight: FontWeight.w600,
+                color: textSecondary,
+              ),
+            ),
+            daysParam: DaysParam(
+              headerHeight: 22,
+              eventHeight: 28,
+              eventSpacing: 2,
+              dayHeaderTextBuilder: (day) => '${day.day}',
+              dayEventBuilder: (event, width, height) =>
+                  _CalendarBody.buildMonthEvent(context, event, width, height),
+              dayMoreEventsBuilder: (count, _) => Align(
+                alignment: Alignment.centerLeft,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: Text(
+                    'ещё $count',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: DdtTypography.style(
+                      size: DdtTypography.captionSize,
+                      fontWeight: FontWeight.w600,
+                      color: textSecondary,
+                    ),
                   ),
                 ),
               ),
             ),
+            pinchToZoomParam: PinchToZoom(pinchToZoom: false),
           ),
-          pinchToZoomParam: PinchToZoom(pinchToZoom: false),
         ),
-      ),
       ),
     );
   }

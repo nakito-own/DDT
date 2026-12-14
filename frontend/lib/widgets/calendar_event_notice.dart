@@ -14,6 +14,7 @@ import '../theme/ddt_icons.dart';
 import '../theme/ddt_theme.dart';
 import '../theme/ddt_typography.dart';
 import '../utils/calendar_body_html.dart';
+import '../utils/notification_navigation.dart';
 import 'ddt_icon.dart';
 
 /// Напоминания о мероприятиях через toastification, справа снизу.
@@ -100,141 +101,148 @@ class _CalendarEventNoticeCard extends StatelessWidget {
     final link = meetingLinkFor(location: event?.location, html: event?.agenda);
     final when = _whenLabel(event?.start ?? notification.focusAt, event?.end);
 
-    return Padding(
-      padding: EdgeInsets.only(top: 10.h),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: DdtTheme.radius,
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(
-                alpha: Theme.of(context).brightness == Brightness.dark
-                    ? 0.34
-                    : 0.14,
-              ),
-              blurRadius: 24,
-              offset: const Offset(0, 8),
-            ),
-          ],
-        ),
-        child: DdtTheme.notificationGlass(
-          context: context,
-          padding: EdgeInsets.fromLTRB(14.w, 10.h, 8.w, 14.h),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Padding(
-                      padding: EdgeInsets.only(top: 6.h),
-                      child: Text(
-                        subject,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: DdtTheme.style(
-                          fontSize: DdtTypography.bodyLargeSize,
-                          fontWeight: FontWeight.w700,
-                          height: 1.25,
-                          color: DdtTheme.taskCardTextPrimary(context),
-                        ),
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Закрыть',
-                    visualDensity: VisualDensity.compact,
-                    padding: EdgeInsets.zero,
-                    constraints: BoxConstraints.tightFor(
-                      width: 28.r,
-                      height: 28.r,
-                    ),
-                    onPressed: onClose,
-                    icon: DdtIcon(
-                      DdtIcons.close,
-                      size: 18.r,
-                      color: DdtTheme.taskCardIconMuted(context),
-                    ),
-                  ),
-                ],
-              ),
-              if (showReason) ...[
-                SizedBox(height: 2.h),
-                Text(
-                  reason,
-                  style: DdtTheme.style(
-                    fontSize: DdtTypography.labelSize,
-                    height: 1.35,
-                    color: DdtTheme.taskCardTextSecondary(context),
-                  ),
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        openAppNotification(context, notification);
+        onClose();
+      },
+      child: Padding(
+        padding: EdgeInsets.only(top: 10.h),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: DdtTheme.radius,
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(
+                  alpha: Theme.of(context).brightness == Brightness.dark
+                      ? 0.34
+                      : 0.14,
                 ),
-              ],
-              if (when != null) ...[
-                SizedBox(height: 8.h),
-                Text(
-                  when,
-                  style: DdtTheme.style(
-                    fontSize: DdtTypography.bodySize,
-                    height: 1.35,
-                    color: DdtTheme.taskCardTextPrimary(context),
-                  ),
-                ),
-              ],
-              if ((place != null && place.isNotEmpty) || link != null) ...[
-                SizedBox(height: 8.h),
+                blurRadius: 24,
+                offset: const Offset(0, 8),
+              ),
+            ],
+          ),
+          child: DdtTheme.notificationGlass(
+            context: context,
+            padding: EdgeInsets.fromLTRB(14.w, 10.h, 8.w, 14.h),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
                 Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (place != null && place.isNotEmpty)
-                      Expanded(
+                    Expanded(
+                      child: Padding(
+                        padding: EdgeInsets.only(top: 6.h),
                         child: Text(
-                          place,
+                          subject,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                           style: DdtTheme.style(
-                            fontSize: DdtTypography.bodySize,
-                            fontWeight: FontWeight.w500,
-                            height: 1.35,
+                            fontSize: DdtTypography.bodyLargeSize,
+                            fontWeight: FontWeight.w700,
+                            height: 1.25,
                             color: DdtTheme.taskCardTextPrimary(context),
                           ),
                         ),
                       ),
-                    if (link != null) ...[
-                      if (place != null && place.isNotEmpty)
-                        SizedBox(width: 8.w),
-                      _JoinButton(link: link),
-                    ],
+                    ),
+                    IconButton(
+                      tooltip: 'Закрыть',
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      constraints: BoxConstraints.tightFor(
+                        width: 28.r,
+                        height: 28.r,
+                      ),
+                      onPressed: onClose,
+                      icon: DdtIcon(
+                        DdtIcons.close,
+                        size: 18.r,
+                        color: DdtTheme.taskCardIconMuted(context),
+                      ),
+                    ),
                   ],
                 ),
-              ],
-              if (event != null && event.hasAgenda) ...[
-                SizedBox(height: 10.h),
-                Text(
-                  'Повестка',
-                  style: DdtTheme.style(
-                    fontSize: DdtTypography.labelSize,
-                    fontWeight: FontWeight.w600,
-                    color: DdtTheme.taskCardTextSecondary(context),
+                if (showReason) ...[
+                  SizedBox(height: 2.h),
+                  Text(
+                    reason,
+                    style: DdtTheme.style(
+                      fontSize: DdtTypography.labelSize,
+                      height: 1.35,
+                      color: DdtTheme.taskCardTextSecondary(context),
+                    ),
                   ),
-                ),
-                SizedBox(height: 4.h),
-                ConstrainedBox(
-                  constraints: BoxConstraints(maxHeight: 180.h),
-                  child: SingleChildScrollView(
-                    child: event.agendaType == 'html'
-                        ? _AgendaHtml(html: event.agenda)
-                        : Text(
-                            event.agenda.trim(),
+                ],
+                if (when != null) ...[
+                  SizedBox(height: 8.h),
+                  Text(
+                    when,
+                    style: DdtTheme.style(
+                      fontSize: DdtTypography.bodySize,
+                      height: 1.35,
+                      color: DdtTheme.taskCardTextPrimary(context),
+                    ),
+                  ),
+                ],
+                if ((place != null && place.isNotEmpty) || link != null) ...[
+                  SizedBox(height: 8.h),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      if (place != null && place.isNotEmpty)
+                        Expanded(
+                          child: Text(
+                            place,
                             style: DdtTheme.style(
                               fontSize: DdtTypography.bodySize,
-                              height: 1.45,
+                              fontWeight: FontWeight.w500,
+                              height: 1.35,
                               color: DdtTheme.taskCardTextPrimary(context),
                             ),
                           ),
+                        ),
+                      if (link != null) ...[
+                        if (place != null && place.isNotEmpty)
+                          SizedBox(width: 8.w),
+                        _JoinButton(link: link),
+                      ],
+                    ],
                   ),
-                ),
+                ],
+                if (event != null && event.hasAgenda) ...[
+                  SizedBox(height: 10.h),
+                  Text(
+                    'Повестка',
+                    style: DdtTheme.style(
+                      fontSize: DdtTypography.labelSize,
+                      fontWeight: FontWeight.w600,
+                      color: DdtTheme.taskCardTextSecondary(context),
+                    ),
+                  ),
+                  SizedBox(height: 4.h),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxHeight: 180.h),
+                    child: SingleChildScrollView(
+                      child: event.agendaType == 'html'
+                          ? _AgendaHtml(html: event.agenda)
+                          : Text(
+                              event.agenda.trim(),
+                              style: DdtTheme.style(
+                                fontSize: DdtTypography.bodySize,
+                                height: 1.45,
+                                color: DdtTheme.taskCardTextPrimary(context),
+                              ),
+                            ),
+                    ),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),

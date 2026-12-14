@@ -8,10 +8,52 @@ import '../models/calendar_event.dart';
 import '../models/colleague_calendar.dart';
 import '../theme/ddt_theme.dart';
 import '../theme/ddt_typography.dart';
+import '../utils/section_attention.dart';
 import '../widgets/ddt_icon.dart';
 
 const _calendarCardRadius = 5.0;
 const _calendarCardRadiusCompact = 4.0;
+
+/// Название отменённой встречи: зачёркнуто и бледнее обычного текста.
+TextStyle calendarEventSubjectStyle(TextStyle style, String subject) {
+  if (!eventSubjectIsCancelled(subject)) return style;
+  final faded = style.color?.withValues(alpha: 0.45) ?? const Color(0xFF8E95A3);
+  return style.copyWith(
+    color: faded,
+    decoration: TextDecoration.lineThrough,
+    decorationColor: faded,
+    decorationThickness: 1.5,
+  );
+}
+
+class CalendarEventSubjectText extends StatelessWidget {
+  const CalendarEventSubjectText({
+    super.key,
+    required this.subject,
+    required this.style,
+    this.maxLines,
+    this.softWrap = true,
+    this.textAlign,
+  });
+
+  final String subject;
+  final TextStyle style;
+  final int? maxLines;
+  final bool softWrap;
+  final TextAlign? textAlign;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      subject,
+      textAlign: textAlign,
+      softWrap: softWrap,
+      maxLines: maxLines,
+      overflow: TextOverflow.ellipsis,
+      style: calendarEventSubjectStyle(style, subject),
+    );
+  }
+}
 
 class CalendarEventCard extends StatelessWidget {
   const CalendarEventCard({
@@ -233,11 +275,10 @@ class _PlannerEventTile extends StatelessWidget {
         padding: EdgeInsets.fromLTRB(10, vPad, 5, vPad),
         child: Align(
           alignment: Alignment.topLeft,
-          child: Text(
-            event.subject,
+          child: CalendarEventSubjectText(
+            subject: event.subject,
             softWrap: true,
             maxLines: titleLines,
-            overflow: TextOverflow.ellipsis,
             style: DdtTheme.style(
               fontSize: titleSize,
               fontWeight: FontWeight.w600,
@@ -286,11 +327,10 @@ class _StandardEventCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            event.subject,
+          CalendarEventSubjectText(
+            subject: event.subject,
             softWrap: true,
             maxLines: compact ? 2 : 4,
-            overflow: TextOverflow.ellipsis,
             style: DdtTheme.style(
               fontSize: compact
                   ? DdtTypography.captionSize

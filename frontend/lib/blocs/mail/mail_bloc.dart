@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -18,7 +20,7 @@ class MailBloc extends Bloc<MailEvent, MailState> {
     on<MailSearchQueryChanged>(_onSearchQueryChanged);
     on<MailConversationToggled>(_onConversationToggled);
     on<MailMessageActionRequested>(_onMessageActionRequested);
-    on<MailMessageSelected>(_onMessageSelected);
+    on<MailMessageSelected>(_onMessageSelected, transformer: _restartable());
     on<MailOpenByIdRequested>(_onOpenByIdRequested);
     on<MailDetailClosed>(_onDetailClosed);
     on<MailMessageSendRequested>(_onMessageSendRequested);
@@ -37,12 +39,14 @@ class MailBloc extends Bloc<MailEvent, MailState> {
   final EwsApi _api;
   int _inboxRequestGeneration = 0;
   int _sessionGeneration = 0;
+  int _detailRequestId = 0;
   bool _backgroundRefreshInFlight = false;
   bool _backgroundRefreshQueued = false;
 
   void _onSessionCleared(MailSessionCleared event, Emitter<MailState> emit) {
     _inboxRequestGeneration++;
     _sessionGeneration++;
+    _detailRequestId++;
     _backgroundRefreshQueued = false;
     emit(const MailState());
   }
@@ -484,6 +488,7 @@ class MailBloc extends Bloc<MailEvent, MailState> {
     MailMessageSelected event,
     Emitter<MailState> emit,
   ) async {
+    final requestId = ++_detailRequestId;
     final sessionGeneration = _sessionGeneration;
     final tapped = event.message;
     final cached = _findMessageById(state.messages, tapped.id) ?? tapped;
@@ -506,10 +511,13 @@ class MailBloc extends Bloc<MailEvent, MailState> {
         (selected.hasAttachments || selected.attachments.isNotEmpty) &&
         selected.attachments.isEmpty;
     final needsDetail = !selected.detailLoaded || needsBody || needsAttachments;
+    // Сразу подменяем открытое письмо. Пока тело не пришло, не оставляем
+    // предыдущее: иначе ответ на более ранний запрос снова показывает его.
     emit(
       state.copyWith(
         selectedMessage: () => selected,
         messages: updatedMessages,
+        isLoadingDetail: needsDetail && needsBody,
         folders: wasUnread
             ? () => _foldersAfterUnreadDelta(cached.folderId, -1)
             : null,
@@ -525,7 +533,6 @@ class MailBloc extends Bloc<MailEvent, MailState> {
       return;
     }
 
-    emit(state.copyWith(isLoadingDetail: needsBody));
     try {
       final detail = await _api.fetchMessage(
         cached.id,
@@ -533,11 +540,16 @@ class MailBloc extends Bloc<MailEvent, MailState> {
         folderId: cached.folderId,
         includeMeeting: _expectsMeetingInvite(cached),
       );
-      if (sessionGeneration != _sessionGeneration) return;
-      final merged = _mergeDetail(updatedMessages, detail);
-      final updatedSelected =
-          _findMessageById(merged, detail.id) ??
-          _mergeMessageDetails(detail, state.selectedMessage);
+      if (emit.isDone || sessionGeneration != _sessionGeneration) return;
+      final merged = _mergeDetail(state.messages, detail);
+      final stillSelected =
+          requestId == _detailRequestId &&
+          state.selectedMessage?.id == cached.id;
+      if (!stillSelected) {
+        emit(state.copyWith(messages: merged));
+        return;
+      }
+      final updatedSelected = _findMessageById(merged, cached.id) ?? detail;
       emit(
         state.copyWith(
           isLoadingDetail: false,
@@ -547,7 +559,11 @@ class MailBloc extends Bloc<MailEvent, MailState> {
         ),
       );
     } catch (error) {
-      if (sessionGeneration != _sessionGeneration) return;
+      if (emit.isDone || sessionGeneration != _sessionGeneration) return;
+      if (requestId != _detailRequestId ||
+          state.selectedMessage?.id != cached.id) {
+        return;
+      }
       emit(
         state.copyWith(
           isLoadingDetail: false,
@@ -934,26 +950,25 @@ class MailBloc extends Bloc<MailEvent, MailState> {
     List<MailMessage> messages,
     MailMessage detail,
   ) {
-    return messages.map((m) {
-      if (m.id != detail.id) return m;
-      return m.copyWith(
-        sender: detail.sender ?? m.sender,
-        senderEmail: detail.senderEmail ?? m.senderEmail,
+    return _mapMessage(messages, detail.id, (message) {
+      return message.copyWith(
+        sender: detail.sender ?? message.sender,
+        senderEmail: detail.senderEmail ?? message.senderEmail,
         body: detail.body,
         bodyType: detail.bodyType,
         preview: detail.preview,
         isRead: detail.isRead,
-        hasAttachments: detail.hasAttachments || m.hasAttachments,
+        hasAttachments: detail.hasAttachments || message.hasAttachments,
         attachments: detail.attachments.isNotEmpty
             ? detail.attachments
-            : m.attachments,
+            : message.attachments,
         detailLoaded: true,
         itemClasses: detail.itemClasses.isNotEmpty
             ? detail.itemClasses
-            : m.itemClasses,
-        meeting: detail.meeting ?? m.meeting,
+            : message.itemClasses,
+        meeting: detail.meeting ?? message.meeting,
       );
-    }).toList();
+    });
   }
 
   /// Merge fresh server list with cached data (preserve loaded bodies).
@@ -1076,4 +1091,47 @@ class MailBloc extends Bloc<MailEvent, MailState> {
     }
     return 'писем';
   }
+}
+
+/// Новое событие отменяет предыдущий обработчик того же типа.
+/// Иначе ответ на уже закрытое письмо успевает вернуть его на экран.
+EventTransformer<E> _restartable<E>() {
+  return (events, mapper) {
+    late StreamController<E> output;
+    StreamSubscription<E>? eventsSub;
+    StreamSubscription<E>? mappedSub;
+
+    output = StreamController<E>(
+      sync: true,
+      onListen: () {
+        eventsSub = events.listen(
+          (event) {
+            mappedSub?.cancel();
+            mappedSub = mapper(event).listen(
+              output.add,
+              onError: output.addError,
+            );
+          },
+          onError: output.addError,
+          onDone: () async {
+            await mappedSub?.cancel();
+            if (!output.isClosed) await output.close();
+          },
+        );
+      },
+      onPause: () {
+        eventsSub?.pause();
+        mappedSub?.pause();
+      },
+      onResume: () {
+        eventsSub?.resume();
+        mappedSub?.resume();
+      },
+      onCancel: () async {
+        await eventsSub?.cancel();
+        await mappedSub?.cancel();
+      },
+    );
+    return output.stream;
+  };
 }

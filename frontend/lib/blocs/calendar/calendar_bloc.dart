@@ -5,6 +5,7 @@ import 'package:get_storage/get_storage.dart';
 import '../../models/calendar_event.dart';
 import '../../models/colleague_calendar.dart';
 import '../../services/ews_api.dart';
+import '../../utils/calendar_open.dart';
 
 part 'calendar_event.dart';
 part 'calendar_state.dart';
@@ -23,9 +24,12 @@ class CalendarBloc extends Bloc<CalendarBlocEvent, CalendarState> {
     on<CalendarGoPreviousRequested>(_onGoPreviousRequested);
     on<CalendarGoNextRequested>(_onGoNextRequested);
     on<CalendarEventOpenRequested>(_onEventOpenRequested);
+    on<CalendarEventOpenConsumed>(_onEventOpenConsumed);
     on<CalendarVisibleMonthChanged>(_onVisibleMonthChanged);
     on<CalendarPlannerDayChanged>(_onPlannerDayChanged);
     on<CalendarEventCreateRequested>(_onEventCreateRequested);
+    on<CalendarEventUpdateRequested>(_onEventUpdateRequested);
+    on<CalendarEventDeleteRequested>(_onEventDeleteRequested);
     on<CalendarEventRespondRequested>(_onEventRespondRequested);
     on<CalendarOwnToggled>(_onOwnToggled);
     on<CalendarColleagueToggled>(_onColleagueToggled);
@@ -51,6 +55,7 @@ class CalendarBloc extends Bloc<CalendarBlocEvent, CalendarState> {
   bool _backgroundRefreshQueued = false;
   int _colleagueBatchGeneration = 0;
   final Map<String, int> _colleagueLoadGeneration = {};
+  int _openRequestToken = 0;
 
   // ─── Load / Refresh ───────────────────────────────────────────────────────
 
@@ -429,13 +434,43 @@ class CalendarBloc extends Bloc<CalendarBlocEvent, CalendarState> {
     add(const CalendarEventsLoadRequested());
   }
 
-  void _onEventOpenRequested(
+  Future<void> _onEventOpenRequested(
     CalendarEventOpenRequested event,
     Emitter<CalendarState> emit,
-  ) {
+  ) async {
+    final sessionGeneration = _sessionGeneration;
     final focus = event.start ?? state.effectiveFocusedDate;
-    emit(state.copyWith(focusedDate: () => focus));
-    add(const CalendarEventsRefreshRequested());
+    final known = findCalendarEventForOpen(
+      state.visibleEvents,
+      eventId: event.eventId,
+      subject: event.subject,
+      start: event.start,
+    );
+    if (known == null) {
+      emit(state.copyWith(focusedDate: () => focus, errorMessage: () => null));
+      await _fetchEvents(emit);
+      if (emit.isDone || sessionGeneration != _sessionGeneration) return;
+    }
+    emit(
+      state.copyWith(
+        focusedDate: () => focus,
+        pendingOpen: () => CalendarFocusRequest(
+          token: ++_openRequestToken,
+          eventId: event.eventId,
+          subject: event.subject,
+          start: event.start,
+        ),
+      ),
+    );
+  }
+
+  void _onEventOpenConsumed(
+    CalendarEventOpenConsumed event,
+    Emitter<CalendarState> emit,
+  ) {
+    final pending = state.pendingOpen;
+    if (pending == null || pending.token != event.token) return;
+    emit(state.copyWith(pendingOpen: () => null));
   }
 
   void _onVisibleMonthChanged(
@@ -518,6 +553,169 @@ class CalendarBloc extends Bloc<CalendarBlocEvent, CalendarState> {
         ),
       );
     }
+  }
+
+  Future<void> _onEventUpdateRequested(
+    CalendarEventUpdateRequested event,
+    Emitter<CalendarState> emit,
+  ) async {
+    final sessionGeneration = _sessionGeneration;
+    emit(state.copyWith(isCreating: true, errorMessage: () => null));
+    try {
+      final updated = await _api.updateCalendarEvent(
+        eventId: event.eventId,
+        subject: event.subject,
+        start: event.start,
+        end: event.end,
+        location: event.location,
+        body: event.body,
+        attendees: event.attendees,
+        optionalAttendees: event.optionalAttendees,
+        isMeeting: event.isMeeting,
+        syncDetails: event.syncDetails,
+      );
+      if (sessionGeneration != _sessionGeneration) return;
+      final events = <CalendarEvent>[];
+      var replaced = false;
+      for (final item in state.events) {
+        final same =
+            item.id == event.eventId ||
+            (updated.id.isNotEmpty && item.id == updated.id);
+        if (!same) {
+          events.add(item);
+          continue;
+        }
+        if (!replaced) {
+          events.add(_applyEventUpdate(item, updated, event));
+          replaced = true;
+        }
+      }
+      if (!replaced) {
+        events.add(
+          updated.copyWith(
+            subject: event.subject,
+            start: event.start,
+            end: event.end,
+            location: event.location?.trim() ?? '',
+          ),
+        );
+      }
+      events.sort((a, b) {
+        final aStart = a.start ?? DateTime.fromMillisecondsSinceEpoch(0);
+        final bStart = b.start ?? DateTime.fromMillisecondsSinceEpoch(0);
+        return aStart.compareTo(bStart);
+      });
+      emit(
+        state.copyWith(
+          isCreating: false,
+          events: events,
+          errorMessage: () => null,
+        ),
+      );
+    } catch (error) {
+      if (sessionGeneration != _sessionGeneration) return;
+      emit(
+        state.copyWith(
+          isCreating: false,
+          errorMessage: () => error.toString().replaceFirst('Exception: ', ''),
+        ),
+      );
+    }
+  }
+
+  Future<void> _onEventDeleteRequested(
+    CalendarEventDeleteRequested event,
+    Emitter<CalendarState> emit,
+  ) async {
+    final sessionGeneration = _sessionGeneration;
+    emit(state.copyWith(isCreating: true, errorMessage: () => null));
+    try {
+      await _api.deleteCalendarEvent(event.eventId);
+      if (sessionGeneration != _sessionGeneration) return;
+      emit(
+        state.copyWith(
+          isCreating: false,
+          events: [
+            for (final item in state.events)
+              if (item.id != event.eventId) item,
+          ],
+          errorMessage: () => null,
+        ),
+      );
+    } catch (error) {
+      if (sessionGeneration != _sessionGeneration) return;
+      emit(
+        state.copyWith(
+          isCreating: false,
+          errorMessage: () => error.toString().replaceFirst('Exception: ', ''),
+        ),
+      );
+    }
+  }
+
+  CalendarEvent _applyEventUpdate(
+    CalendarEvent previous,
+    CalendarEvent updated,
+    CalendarEventUpdateRequested request,
+  ) {
+    final location = request.location?.trim() ?? '';
+    final saved = updated.copyWith(
+      id: updated.id.isEmpty ? previous.id : updated.id,
+      subject: request.subject,
+      start: request.start,
+      end: request.end,
+      location: location,
+      colorIndex: updated.colorIndex ?? previous.colorIndex,
+      mailbox: updated.mailbox ?? previous.mailbox,
+      ownerName: updated.ownerName ?? previous.ownerName,
+      isColleague: previous.isColleague,
+      isRecurring: previous.isRecurring || updated.isRecurring,
+      myResponseType: updated.myResponseType ?? previous.myResponseType,
+      organizer: updated.organizer ?? previous.organizer,
+      organizerEmail: updated.organizerEmail ?? previous.organizerEmail,
+      isMeeting: updated.isMeeting || previous.isMeeting || request.isMeeting,
+      body: updated.body ?? previous.body,
+      attendees: updated.attendees.isEmpty
+          ? previous.attendees
+          : updated.attendees,
+    );
+    if (!request.syncDetails) return saved;
+    final formAttendees = [
+      for (final person in request.attendees)
+        CalendarAttendee(
+          name: person.displayName.trim().isEmpty
+              ? person.email
+              : person.displayName.trim(),
+          email: person.email,
+          responseType: _responseTypeFor(person.email, updated.attendees),
+        ),
+      for (final person in request.optionalAttendees)
+        CalendarAttendee(
+          name: person.displayName.trim().isEmpty
+              ? person.email
+              : person.displayName.trim(),
+          email: person.email,
+          optional: true,
+          responseType: _responseTypeFor(person.email, updated.attendees),
+        ),
+    ];
+    return saved.copyWith(
+      body: request.body?.trim() ?? '',
+      bodyType: updated.body == null ? 'text' : updated.bodyType,
+      attendees: formAttendees,
+      detailLoaded: true,
+      isMeeting: request.isMeeting || formAttendees.isNotEmpty,
+    );
+  }
+
+  String? _responseTypeFor(String email, List<CalendarAttendee> attendees) {
+    final needle = email.trim().toLowerCase();
+    for (final attendee in attendees) {
+      if ((attendee.email ?? '').trim().toLowerCase() == needle) {
+        return attendee.responseType;
+      }
+    }
+    return null;
   }
 
   Future<void> _onEventRespondRequested(
