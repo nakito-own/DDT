@@ -1,0 +1,40 @@
+{
+  "manifest_version": 3,
+  "name": "Ctatyc OWA Bridge",
+  "description": "Прямой доступ к owa.mos.ru из веб-клиента Ctatyc без прокси через VPS.",
+  "version": "1.1.0",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxpQBW1oKvxb/4lVcmFqJ60uDn/zehysX+mFX5/Du6WFOmMZ106kTBm0+l6uU41UnLiKpqMMq1NR7E7NzAHSumZ0qToCUcKdM1AOSsXlnCU1djIR1aqwy+T2uccMIJ08qQKe0Bnx2CLD0zoQNJJEFEqx/uhUObDZ8hyrj0Db5PhUKn8Rb5MdnghAHYZeq9nJcLNSP9ufTNAwAlw77yqk5weNAQklJiqezRm3RxhTdZxEuMEOR/2Sd7IzZSbzPIBF7xf/Ba43hlc813AyQD2N1PVabsJSU+LgBz8PURwWhpHYRUh+vzX6TNPHgNlZwWRMvd0Qcx5bHuEJ6MbfxYgoBZQIDAQAB",
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "permissions": ["cookies", "scripting", "tabs"],
+  "host_permissions": [
+    "https://owa.mos.ru/*",
+    "http://*/*",
+    "https://*/*"
+  ],
+  "externally_connectable": {
+    "matches": [
+      "http://localhost/*",
+      "http://127.0.0.1/*",
+      "http://0.0.0.0/*",
+      "https://*/*"
+    ]
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": ["content.js"],
+      "run_at": "document_start",
+      "all_frames": false
+    }
+  ]
+}

@@ -47,6 +47,8 @@ class SessionContext:
     user: UserProfile
     ews_account_id: int | None = None
     ews_refreshed_at: datetime = field(default_factory=datetime.utcnow)
+    # True when Exchange was verified in the browser extension, not from VPS.
+    client_owa: bool = False
 
 
 _SESSION_ROW_SQL = """
@@ -83,6 +85,8 @@ class SessionService:
         self._account_cache: dict[str, Account] = {}
         self._account_locks: dict[str, Lock] = {}
         self._account_waiters: dict[str, int] = {}
+        # Emails that last authenticated via the browser OWA bridge.
+        self._client_owa_emails: set[str] = set()
 
     def _cache_ttl(self) -> float:
         return float(max(5, settings.session_cache_ttl_seconds))
@@ -236,7 +240,65 @@ class SessionService:
         self._remember(context)
         with self._lock:
             self._account_cache[token_hash] = account
+            self._client_owa_emails.discard(email.lower())
 
+        return token, context
+
+    def create_session_client_owa(
+        self,
+        username: str,
+        password: str,
+        email: str,
+        remember_me: bool,
+        device_name: str | None = None,
+        os_name: str | None = None,
+        ip_country: str | None = None,
+    ) -> tuple[str, SessionContext]:
+        """Create an app session after the browser extension verified OWA login.
+
+        Does not call Exchange from the VPS. Credentials are still stored for
+        optional server-side workers if EWS becomes reachable again.
+        """
+        ews_account_id = self._upsert_account(email, username, password)
+        display_name = username or email.split("@", 1)[0]
+        user = user_service.upsert_from_exchange(
+            email=email,
+            display_name=display_name,
+            ews_account_id=ews_account_id,
+            username=username,
+        )
+
+        token = secrets.token_urlsafe(32)
+        token_hash = crypto_service.hash_token(token)
+        expires_at = self._expires_at(remember_me)
+
+        self._insert_db_session(
+            token_hash,
+            ews_account_id,
+            remember_me,
+            expires_at,
+            device_name,
+            os_name,
+            ip_country,
+        )
+
+        context = SessionContext(
+            token_hash=token_hash,
+            email=email,
+            username=username,
+            password=password,
+            ews_server=settings.ews_server,
+            remember_me=remember_me,
+            expires_at=expires_at,
+            ews_account_id=ews_account_id,
+            user_id=user.id,
+            user=user,
+            ews_refreshed_at=datetime.utcnow(),
+            client_owa=True,
+        )
+        with self._lock:
+            self._client_owa_emails.add(email.lower())
+        self._remember(context)
         return token, context
 
     def _context_from_row(self, row: dict) -> SessionContext | None:
@@ -265,9 +327,12 @@ class SessionService:
             avatar_version=row.get("avatar_version"),
             ews_account_id=row.get("user_ews_account_id"),
         )
+        email = row["email"]
+        with self._lock:
+            client_owa = email.lower() in self._client_owa_emails
         return SessionContext(
             token_hash=row["token_hash"],
-            email=row["email"],
+            email=email,
             username=username,
             password=password,
             ews_server=row["ews_server"],
@@ -277,6 +342,7 @@ class SessionService:
             user_id=user.id,
             user=user,
             ews_refreshed_at=datetime.utcnow(),
+            client_owa=client_owa,
         )
 
     def _load_db_session(self, token_hash: str) -> SessionContext | None:

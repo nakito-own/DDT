@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials
 
+from app.config import settings
 from app.dependencies import bearer_scheme, get_current_session
 from app.schemas.ews import (
     LoginRequest,
@@ -79,6 +80,42 @@ async def login(payload: LoginRequest, request: Request):
         payload.device_name,
         payload.os_name,
     )
+
+    auth_mode = (payload.auth_mode or "").strip().lower()
+    if auth_mode == "client_owa":
+        if not settings.ews_allow_client_owa_login:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Client OWA login is disabled",
+            )
+        try:
+            token, context = await run_blocking(
+                session_service.create_session_client_owa,
+                username,
+                payload.password,
+                str(payload.email),
+                payload.remember_me,
+                device_name,
+                os_name,
+                ip_country,
+            )
+        except Exception as exc:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Client OWA session creation failed",
+            ) from exc
+        return LoginResponse(
+            session_token=token,
+            email=context.email,
+            expires_at=context.expires_at,
+            user=UserProfileResponse(**session_user_dict(context)),
+        )
+
+    if auth_mode and auth_mode != "ews":
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Unsupported auth_mode",
+        )
 
     try:
         token, context = await run_blocking(

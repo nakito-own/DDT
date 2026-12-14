@@ -15,8 +15,16 @@ abstract final class DdtDesktopKeyRelay {
       (web.Event event) {
         if (event.defaultPrevented) return;
         final keyEvent = event as web.KeyboardEvent;
+        // Автозаполнение и часть служебных клавиш присылают key == null.
+        final String key;
+        try {
+          key = keyEvent.key;
+        } catch (_) {
+          return;
+        }
+        if (key.isEmpty) return;
         final handled = DdtDesktopShortcutRegistry.handleBrowserKey(
-          key: keyEvent.key,
+          key: key,
           shift: keyEvent.shiftKey,
           meta: keyEvent.metaKey,
           control: keyEvent.ctrlKey,

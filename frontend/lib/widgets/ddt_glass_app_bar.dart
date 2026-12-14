@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -12,6 +14,7 @@ import 'ddt_adaptive.dart';
 import 'ddt_snow.dart';
 import 'ddt_context_menu.dart';
 import '../theme/ddt_typography.dart';
+import '../utils/notification_navigation.dart';
 import '../widgets/ddt_icon.dart';
 import 'ddt_user_avatar.dart';
 
@@ -118,12 +121,7 @@ class DdtGlassAppBar extends StatelessWidget implements PreferredSizeWidget {
             ],
           ),
           ?center,
-          const Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            child: DdtAppBarSnow(),
-          ),
+          const Positioned(top: 0, left: 0, right: 0, child: DdtAppBarSnow()),
         ],
       ),
     );
@@ -377,9 +375,10 @@ class _NotificationsPanel extends StatelessWidget {
                         final item = items[index];
                         return _NotificationTile(
                           item: item,
-                          onTap: () => context.read<NotificationsBloc>().add(
-                            NotificationsMarkReadRequested(item.id),
-                          ),
+                          onTap: () {
+                            openAppNotification(context, item);
+                            if (item.opensObject) unawaited(onDismiss());
+                          },
                         );
                       },
                     ),
@@ -440,7 +439,7 @@ class _NotificationTile extends StatelessWidget {
                   : DdtTheme.primaryColor.withValues(
                       alpha: isDark ? 0.30 : 0.18,
                     ),
-                    width: DdtTheme.borderWidth,
+              width: DdtTheme.borderWidth,
             ),
           ),
           child: Row(
@@ -576,7 +575,10 @@ class _UserEmailIslandState extends State<_UserEmailIsland> {
                   decoration: BoxDecoration(
                     color: bgColor,
                     borderRadius: DdtTheme.inputControlBorderRadius,
-                    border: Border.all(color: borderColor, width: DdtTheme.borderWidth),
+                    border: Border.all(
+                      color: borderColor,
+                      width: DdtTheme.borderWidth,
+                    ),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -590,20 +592,20 @@ class _UserEmailIslandState extends State<_UserEmailIsland> {
                       if (!DdtAdaptive.isCompact(context)) ...[
                         SizedBox(width: DdtTheme.shellSizeOf(context, 7)),
                         ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxWidth: DdtTheme.shellSizeOf(context, 220),
-                        ),
-                        child: Text(
-                          email ?? 'Не авторизован',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: DdtTheme.style(
-                            fontSize: DdtTypography.labelSmallSize,
-                            fontWeight: FontWeight.w500,
-                            color: email != null ? textColor : mutedColor,
+                          constraints: BoxConstraints(
+                            maxWidth: DdtTheme.shellSizeOf(context, 220),
+                          ),
+                          child: Text(
+                            email ?? 'Не авторизован',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: DdtTheme.style(
+                              fontSize: DdtTypography.labelSmallSize,
+                              fontWeight: FontWeight.w500,
+                              color: email != null ? textColor : mutedColor,
+                            ),
                           ),
                         ),
-                      ),
                       ],
                     ],
                   ),

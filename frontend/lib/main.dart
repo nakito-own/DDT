@@ -202,6 +202,9 @@ class _DdtAppState extends State<DdtApp> {
                   message: latest.body,
                   type: ToastType.info,
                   duration: const Duration(seconds: 5),
+                  onTap: latest.opensObject
+                      ? () => requestNotificationLaunch(latest)
+                      : null,
                 );
               }
               switch (latest.category) {

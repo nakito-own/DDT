@@ -145,6 +145,17 @@ class _CompactMailBody extends StatefulWidget {
 class _CompactMailBodyState extends State<_CompactMailBody> {
   bool _sheetOpen = false;
 
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (context.read<MailBloc>().state.selectedMessage != null) {
+        _openMessage();
+      }
+    });
+  }
+
   Future<void> _openMessage() async {
     if (_sheetOpen || !mounted) return;
     _sheetOpen = true;
@@ -1360,16 +1371,16 @@ class _MailDetail extends StatelessWidget {
                   final body = message.body ?? '';
                   final bodyType = message.bodyType;
 
-                  if (state.isLoadingDetail &&
-                      body.isEmpty &&
-                      message.meeting == null) {
+                  if (state.isLoadingDetail && message.meeting == null) {
                     return const Center(child: CircularProgressIndicator());
                   }
 
                   if (message.meeting != null) {
                     return MailMeetingInviteView(
                       key: ValueKey(message.id),
-                      message: message,
+                      message: state.isLoadingDetail
+                          ? message.copyWith(body: '')
+                          : message,
                     );
                   }
 

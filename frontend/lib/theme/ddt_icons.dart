@@ -96,6 +96,7 @@ abstract final class DdtIcons {
   static const IconData fileVideo = CupertinoIcons.film;
   static const IconData fileZip = CupertinoIcons.square_stack;
   static const IconData fileTable = CupertinoIcons.table;
+  static const IconData download = CupertinoIcons.square_arrow_down;
   static const IconData drafts = CupertinoIcons.pencil;
   static const IconData laptop = CupertinoIcons.device_laptop;
   static const IconData mobile = CupertinoIcons.device_phone_portrait;

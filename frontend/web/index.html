@@ -175,21 +175,98 @@
 
   <script>
     (function () {
+      function storeLaunch(notification) {
+        if (!notification) return;
+        try {
+          sessionStorage.setItem(
+            'ddt_notification_launch',
+            JSON.stringify(notification),
+          );
+        } catch (error) {
+          console.warn('DDT notification launch was not stored', error);
+          return;
+        }
+        window.dispatchEvent(new Event('ddt-notification-launch'));
+        try {
+          window.focus();
+        } catch (error) {}
+      }
+
+      if ('BroadcastChannel' in window) {
+        var channel = new BroadcastChannel('ddt-notification');
+        var claimedId = '';
+        channel.addEventListener('message', function (event) {
+          var data = event.data;
+          if (!data || data.source !== 'ddt-notification') return;
+          if (data.ack) {
+            claimedId = data.id || claimedId;
+            return;
+          }
+          if (!data.notification) return;
+          var id = data.notification.id || '';
+          function claim() {
+            if (id && claimedId === id) return;
+            claimedId = id;
+            storeLaunch(data.notification);
+            channel.postMessage({ source: 'ddt-notification', ack: true, id: id });
+          }
+          if (document.visibilityState === 'visible') {
+            claim();
+            return;
+          }
+          // A click in the Windows notification center focuses this tab a
+          // moment later. Wait for that instead of opening a second window.
+          function onVisible() {
+            if (document.visibilityState !== 'visible') return;
+            document.removeEventListener('visibilitychange', onVisible);
+            claim();
+          }
+          document.addEventListener('visibilitychange', onVisible);
+          window.setTimeout(function () {
+            document.removeEventListener('visibilitychange', onVisible);
+          }, 350);
+        });
+      }
+
       if (!('serviceWorker' in navigator)) return;
       navigator.serviceWorker.addEventListener('message', function (event) {
         var data = event.data;
         if (!data || data.source !== 'ddt-notification' || !data.notification) return;
-        try {
-          sessionStorage.setItem(
-            'ddt_notification_launch',
-            JSON.stringify(data.notification),
-          );
-        } catch (error) {
-          console.warn('DDT notification launch was not stored', error);
-        }
-        window.dispatchEvent(new Event('ddt-notification-launch'));
+        storeLaunch(data.notification);
       });
     })();
+  </script>
+  <script>
+    // Stable ID from chrome_extension/manifest.json "key". Talks to the
+    // extension without a content-script inject / page reload.
+    window.__ddtOwaExt = {
+      extensionId: 'ccplebnlecmcdfdiidnlndhffjmeepfc',
+      send: function (message) {
+        return new Promise(function (resolve, reject) {
+          var runtime = window.chrome && window.chrome.runtime;
+          if (!runtime || typeof runtime.sendMessage !== 'function') {
+            reject(new Error('chrome.runtime unavailable'));
+            return;
+          }
+          try {
+            runtime.sendMessage(
+              window.__ddtOwaExt.extensionId,
+              message,
+              function (response) {
+                var err = runtime.lastError;
+                if (err) {
+                  reject(new Error(err.message || 'OWA Bridge недоступен'));
+                  return;
+                }
+                resolve(response);
+              },
+            );
+          } catch (error) {
+            reject(error);
+          }
+        });
+      },
+    };
   </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>

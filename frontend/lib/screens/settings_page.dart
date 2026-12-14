@@ -27,6 +27,7 @@ import '../widgets/ddt_switch.dart';
 import '../widgets/settings_backdrop_picker.dart';
 import '../widgets/settings_devices_section.dart';
 import '../widgets/ddt_user_avatar.dart';
+import '../widgets/owa_bridge_status.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -116,6 +117,11 @@ class _SettingsPageState extends State<SettingsPage> {
                     const _SettingsSection(
                       title: 'Устройства',
                       child: SettingsDevicesSection(),
+                    ),
+                    SizedBox(height: _sectionGap.h),
+                    const _SettingsSection(
+                      title: 'OWA Bridge',
+                      child: OwaBridgeSettingsSection(),
                     ),
                     SizedBox(height: _sectionGap.h),
                     _SettingsSection(

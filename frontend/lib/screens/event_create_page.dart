@@ -41,6 +41,10 @@ class EventCreateDraft {
     this.location = '',
     this.body = '',
     this.attendees = const [],
+    this.eventId,
+    this.isMeeting = false,
+    this.detailLoaded = false,
+    this.optionalEmails = const {},
   });
 
   final String subject;
@@ -49,6 +53,18 @@ class EventCreateDraft {
   final String location;
   final String body;
   final List<CalendarPerson> attendees;
+
+  /// Идентификатор существующего события. Пустое значение — создание.
+  final String? eventId;
+  final bool isMeeting;
+
+  /// Участники и описание уже загружены и их можно перезаписать.
+  final bool detailLoaded;
+
+  /// Почты необязательных участников. Остальные в [attendees] — обязательные.
+  final Set<String> optionalEmails;
+
+  bool get isEditing => eventId != null && eventId!.isNotEmpty;
 
   factory EventCreateDraft.fromEvent(
     CalendarEvent event, {
@@ -82,6 +98,14 @@ class EventCreateDraft {
       location: event.location?.trim() ?? '',
       body: event.plainBody,
       attendees: people,
+      eventId: event.id,
+      isMeeting: event.isMeeting,
+      detailLoaded: event.detailLoaded,
+      optionalEmails: {
+        for (final attendee in event.attendees)
+          if (attendee.optional && (attendee.email?.trim().isNotEmpty ?? false))
+            attendee.email!.trim().toLowerCase(),
+      },
     );
   }
 }
@@ -287,17 +311,46 @@ class _EventCreatePageState extends State<EventCreatePage> {
       return;
     }
 
+    final draft = widget.draft;
+    final location = _locationController.text.trim();
+    final body = _bodyController.text.trim();
+    final editing = draft?.isEditing ?? false;
+    final optionalEmails = draft?.optionalEmails ?? const <String>{};
+    final requiredAttendees = [
+      for (final person in _participants)
+        if (!optionalEmails.contains(person.email.toLowerCase())) person,
+    ];
+    final optionalAttendees = [
+      for (final person in _participants)
+        if (optionalEmails.contains(person.email.toLowerCase())) person,
+    ];
     context.read<CalendarBloc>().add(
-      CalendarEventCreateRequested(
-        subject: subject,
-        start: _start,
-        end: _end,
-        location: _locationController.text.trim(),
-        body: _bodyController.text.trim(),
-        attendees: List<CalendarPerson>.from(_participants),
-      ),
+      editing
+          ? CalendarEventUpdateRequested(
+              eventId: draft!.eventId!,
+              subject: subject,
+              start: _start,
+              end: _end,
+              location: location,
+              body: body,
+              attendees: requiredAttendees,
+              optionalAttendees: optionalAttendees,
+              isMeeting: draft.isMeeting,
+              syncDetails: draft.detailLoaded,
+            )
+          : CalendarEventCreateRequested(
+              subject: subject,
+              start: _start,
+              end: _end,
+              location: location,
+              body: body,
+              attendees: [for (final person in _participants) person],
+            ),
     );
-    DdtToast.show(message: 'Событие создаётся...', type: ToastType.info);
+    DdtToast.show(
+      message: editing ? 'Изменения сохраняются...' : 'Событие создаётся...',
+      type: ToastType.info,
+    );
     _close();
   }
 
@@ -345,7 +398,11 @@ class _EventCreatePageState extends State<EventCreatePage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _EventToolbar(onClose: _close, onSubmit: _submit),
+                  _EventToolbar(
+                    editing: widget.draft?.isEditing ?? false,
+                    onClose: _close,
+                    onSubmit: _submit,
+                  ),
                   SizedBox(height: 20.h),
                   Padding(
                     padding: EdgeInsets.only(
@@ -371,7 +428,11 @@ class _EventCreatePageState extends State<EventCreatePage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _EventToolbar(onClose: _close, onSubmit: _submit),
+                _EventToolbar(
+                  editing: widget.draft?.isEditing ?? false,
+                  onClose: _close,
+                  onSubmit: _submit,
+                ),
                 SizedBox(height: 12.h),
                 Expanded(
                   child: Row(
@@ -818,8 +879,13 @@ class _PersonResultRowState extends State<_PersonResultRow> {
 }
 
 class _EventToolbar extends StatelessWidget {
-  const _EventToolbar({required this.onClose, required this.onSubmit});
+  const _EventToolbar({
+    required this.editing,
+    required this.onClose,
+    required this.onSubmit,
+  });
 
+  final bool editing;
   final VoidCallback onClose;
   final VoidCallback onSubmit;
 
@@ -831,7 +897,7 @@ class _EventToolbar extends StatelessWidget {
         const SizedBox(width: DdtRoundBackButton.labelGap),
         Expanded(
           child: Text(
-            'НОВОЕ СОБЫТИЕ',
+            editing ? 'ИЗМЕНЕНИЕ СОБЫТИЯ' : 'НОВОЕ СОБЫТИЕ',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: DdtTheme.style(
@@ -846,7 +912,7 @@ class _EventToolbar extends StatelessWidget {
         ),
         SizedBox(width: 12.w),
         Button(
-          text: 'Создать',
+          text: editing ? 'Сохранить' : 'Создать',
           onPressed: onSubmit,
           borderRadius: DdtTheme.radius,
         ),

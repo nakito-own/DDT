@@ -21,7 +21,7 @@ class BrowserNotificationService {
   static const unsupportedPermission = 'unsupported';
 
   static const _launchStorageKey = 'ddt_notification_launch';
-  static const _workerVersion = '1';
+  static const _workerVersion = '2';
 
   Future<web.ServiceWorkerRegistration?>? _registration;
 
@@ -73,17 +73,16 @@ class BrowserNotificationService {
     if (!isSupported || web.Notification.permission != 'granted') return;
 
     final when = timestamp ?? DateTime.now().toUtc();
-    final payload = <String, dynamic>{
-      ...?data,
-      'launchUrl': _launchUrl(data),
-    };
+    final payload = <String, dynamic>{...?data, 'launchUrl': _launchUrl(data)};
     final options = web.NotificationOptions(
       body: body,
       lang: 'ru',
       dir: 'auto',
       icon: _assetUrl('icons/Icon-192.png'),
       badge: _assetUrl('icons/Icon-192.png'),
-      tag: (tag == null || tag.isEmpty) ? 'ddt-${when.millisecondsSinceEpoch}' : tag,
+      tag: (tag == null || tag.isEmpty)
+          ? 'ddt-${when.millisecondsSinceEpoch}'
+          : tag,
       renotify: true,
       timestamp: when.millisecondsSinceEpoch,
       silent: false,
@@ -102,7 +101,9 @@ class BrowserNotificationService {
         await registration.showNotification(title, options).toDart;
         return;
       } catch (error, stack) {
-        debugPrint('Persistent notification failed, using page fallback: $error\n$stack');
+        debugPrint(
+          'Persistent notification failed, using page fallback: $error\n$stack',
+        );
       }
     }
 
@@ -173,21 +174,22 @@ class BrowserNotificationService {
       final registration = await web.window.navigator.serviceWorker
           .register(
             script.toJS,
-            web.RegistrationOptions(
-              scope: scope,
-              updateViaCache: 'none',
-            ),
+            web.RegistrationOptions(scope: scope, updateViaCache: 'none'),
           )
           .toDart;
       await _waitUntilActive(registration);
       return registration;
     } catch (error, stack) {
-      debugPrint('Notification service worker registration failed: $error\n$stack');
+      debugPrint(
+        'Notification service worker registration failed: $error\n$stack',
+      );
       return null;
     }
   }
 
-  Future<void> _waitUntilActive(web.ServiceWorkerRegistration registration) async {
+  Future<void> _waitUntilActive(
+    web.ServiceWorkerRegistration registration,
+  ) async {
     if (registration.active != null) return;
     final worker = registration.installing ?? registration.waiting;
     if (worker == null || worker.state == 'activated') return;

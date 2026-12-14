@@ -55,11 +55,7 @@ final class CalendarGoNextRequested extends CalendarBlocEvent {
 
 /// Сфокусировать календарь на событии (например из уведомления).
 final class CalendarEventOpenRequested extends CalendarBlocEvent {
-  const CalendarEventOpenRequested({
-    this.eventId,
-    this.subject,
-    this.start,
-  });
+  const CalendarEventOpenRequested({this.eventId, this.subject, this.start});
 
   final String? eventId;
   final String? subject;
@@ -67,6 +63,16 @@ final class CalendarEventOpenRequested extends CalendarBlocEvent {
 
   @override
   List<Object?> get props => [eventId, subject, start];
+}
+
+/// Страница календаря показала тултип и запрос больше не нужен.
+final class CalendarEventOpenConsumed extends CalendarBlocEvent {
+  const CalendarEventOpenConsumed(this.token);
+
+  final int token;
+
+  @override
+  List<Object?> get props => [token];
 }
 
 /// Видимый месяц изменился (calendar widget callback).
@@ -109,6 +115,60 @@ final class CalendarEventCreateRequested extends CalendarBlocEvent {
 
   @override
   List<Object?> get props => [subject, start, end, location, body, attendees];
+}
+
+/// Изменить существующее событие.
+final class CalendarEventUpdateRequested extends CalendarBlocEvent {
+  const CalendarEventUpdateRequested({
+    required this.eventId,
+    required this.subject,
+    required this.start,
+    required this.end,
+    this.location,
+    this.body,
+    this.attendees = const [],
+    this.optionalAttendees = const [],
+    this.isMeeting = false,
+    this.syncDetails = false,
+  });
+
+  final String eventId;
+  final String subject;
+  final DateTime start;
+  final DateTime end;
+  final String? location;
+  final String? body;
+  final List<CalendarPerson> attendees;
+  final List<CalendarPerson> optionalAttendees;
+  final bool isMeeting;
+
+  /// Перезаписать описание и список участников.
+  /// Пока карточка без детальной загрузки, эти поля не трогаем.
+  final bool syncDetails;
+
+  @override
+  List<Object?> get props => [
+    eventId,
+    subject,
+    start,
+    end,
+    location,
+    body,
+    attendees,
+    optionalAttendees,
+    isMeeting,
+    syncDetails,
+  ];
+}
+
+/// Удалить событие, если текущий пользователь его организатор.
+final class CalendarEventDeleteRequested extends CalendarBlocEvent {
+  const CalendarEventDeleteRequested({required this.eventId});
+
+  final String eventId;
+
+  @override
+  List<Object?> get props => [eventId];
 }
 
 /// Ответить на приглашение.

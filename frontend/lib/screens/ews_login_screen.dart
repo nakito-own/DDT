@@ -1,5 +1,5 @@
 import 'package:bolt_ui_kit/bolt_kit.dart';
-import 'package:flutter/foundation.dart';
+import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -7,12 +7,14 @@ import '../theme/ddt_icons.dart';
 
 import '../blocs/auth/auth_bloc.dart';
 import '../services/api_client.dart';
+import '../services/owa_extension_bridge.dart';
 import '../theme/ddt_theme.dart';
+import '../theme/ddt_typography.dart';
 import '../utils/ddt_toast.dart';
 import '../utils/ews_login.dart';
 import '../widgets/ddt_app_input.dart';
 import '../widgets/ddt_checkbox.dart';
-import '../theme/ddt_typography.dart';
+import '../widgets/owa_bridge_status.dart';
 
 class EwsLoginScreen extends StatefulWidget {
   const EwsLoginScreen({super.key});
@@ -28,9 +30,43 @@ class _EwsLoginScreenState extends State<EwsLoginScreen> {
   final _passwordFocus = FocusNode();
   bool _rememberMe = true;
   String? _validationMessage;
+  bool _missingExtensionToastShown = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (kIsWeb && owaExtensionBridge.isSupported) {
+      owaExtensionBridge.availability.addListener(_onAvailabilityChanged);
+      refreshOwaBridgeStatus(announce: false);
+    }
+  }
+
+  void _onAvailabilityChanged() {
+    final available = owaExtensionBridge.availability.value;
+    if (!mounted) return;
+    if (available == true) {
+      _missingExtensionToastShown = false;
+      return;
+    }
+    if (available == false && !_missingExtensionToastShown) {
+      _missingExtensionToastShown = true;
+      DdtToast.show(
+        title: 'Нужно расширение OWA Bridge',
+        message:
+            'Без него вход в почту может не пройти, если сервер заблокирован '
+            'на owa.mos.ru. Установите расширение или проверьте статус ниже.',
+        type: ToastType.warning,
+        alignment: Alignment.bottomRight,
+        duration: const Duration(seconds: 10),
+      );
+    }
+  }
 
   @override
   void dispose() {
+    if (kIsWeb && owaExtensionBridge.isSupported) {
+      owaExtensionBridge.availability.removeListener(_onAvailabilityChanged);
+    }
     _emailController.dispose();
     _passwordController.dispose();
     _emailFocus.dispose();
@@ -98,111 +134,122 @@ class _EwsLoginScreenState extends State<EwsLoginScreen> {
                       ? const Color(0xFFC5CBD4)
                       : const Color(0xFF4B5563);
 
-                  return DdtTheme.glass(
-                    context: context,
-                    padding: EdgeInsets.all(28.w),
-                    blurSigma: 8,
-                    child: AutofillGroup(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Text(
-                            'Вход',
-                            style: DdtTheme.style(
-                              fontSize: DdtTypography.displaySize,
-                              fontWeight: FontWeight.w700,
-                              color: DdtTheme.loginTitleColor(context),
-                            ),
-                          ),
-                          SizedBox(height: 8.h),
-                          Text(
-                            'Корпоративные учётные данные Exchange',
-                            style: DdtTheme.style(
-                              fontSize: DdtTypography.bodySize,
-                              fontWeight: FontWeight.w500,
-                              color: DdtTheme.textSecondary(context),
-                            ),
-                          ),
-                          SizedBox(height: 24.h),
-                          if (kDebugMode && apiUrl.isEmpty) ...[
-                            Text(
-                              'Не задан API_URL. Запускайте с '
-                              '--dart-define=API_URL=http://localhost:3000',
-                              style: DdtTheme.style(
-                                fontSize: DdtTypography.labelSize,
-                                color: AppColors.error,
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      DdtTheme.glass(
+                        context: context,
+                        padding: EdgeInsets.all(28.w),
+                        blurSigma: 8,
+                        child: AutofillGroup(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text(
+                                'Вход',
+                                style: DdtTheme.style(
+                                  fontSize: DdtTypography.displaySize,
+                                  fontWeight: FontWeight.w700,
+                                  color: DdtTheme.loginTitleColor(context),
+                                ),
                               ),
-                            ),
-                            SizedBox(height: 12.h),
-                          ],
-                          if (_validationMessage != null) ...[
-                            Text(
-                              _validationMessage!,
-                              style: DdtTheme.style(
-                                fontSize: DdtTypography.labelSize,
-                                color: AppColors.error,
+                              SizedBox(height: 8.h),
+                              Text(
+                                'Корпоративные учётные данные Exchange',
+                                style: DdtTheme.style(
+                                  fontSize: DdtTypography.bodySize,
+                                  fontWeight: FontWeight.w500,
+                                  color: DdtTheme.textSecondary(context),
+                                ),
                               ),
-                            ),
-                            SizedBox(height: 12.h),
-                          ],
-                          DdtAppInput(
-                            hint: 'Почта',
-                            prefixIcon: DdtIcons.mail,
-                            controller: _emailController,
-                            focusNode: _emailFocus,
-                            enabled: !isBusy,
-                            filled: false,
-                            borderColor: fieldChrome,
-                            focusedBorderColor: fieldChrome,
-                            iconColor: fieldChrome,
-                            type: InputType.email,
-                            textInputAction: TextInputAction.next,
-                            autofillHints: const [
-                              AutofillHints.email,
-                              AutofillHints.username,
+                              SizedBox(height: 24.h),
+                              if (kDebugMode && apiUrl.isEmpty) ...[
+                                Text(
+                                  'Не задан API_URL. Запускайте с '
+                                  '--dart-define=API_URL=http://localhost:3000',
+                                  style: DdtTheme.style(
+                                    fontSize: DdtTypography.labelSize,
+                                    color: AppColors.error,
+                                  ),
+                                ),
+                                SizedBox(height: 12.h),
+                              ],
+                              if (_validationMessage != null) ...[
+                                Text(
+                                  _validationMessage!,
+                                  style: DdtTheme.style(
+                                    fontSize: DdtTypography.labelSize,
+                                    color: AppColors.error,
+                                  ),
+                                ),
+                                SizedBox(height: 12.h),
+                              ],
+                              DdtAppInput(
+                                hint: 'Почта',
+                                prefixIcon: DdtIcons.mail,
+                                controller: _emailController,
+                                focusNode: _emailFocus,
+                                enabled: !isBusy,
+                                filled: false,
+                                borderColor: fieldChrome,
+                                focusedBorderColor: fieldChrome,
+                                iconColor: fieldChrome,
+                                type: InputType.email,
+                                textInputAction: TextInputAction.next,
+                                autofillHints: const [
+                                  AutofillHints.email,
+                                  AutofillHints.username,
+                                ],
+                                onSubmitted: (_) =>
+                                    _passwordFocus.requestFocus(),
+                              ),
+                              SizedBox(height: 12.h),
+                              DdtAppInput(
+                                hint: 'Пароль',
+                                prefixIcon: DdtIcons.lock,
+                                controller: _passwordController,
+                                focusNode: _passwordFocus,
+                                enabled: !isBusy,
+                                filled: false,
+                                borderColor: fieldChrome,
+                                focusedBorderColor: fieldChrome,
+                                iconColor: fieldChrome,
+                                type: InputType.password,
+                                textInputAction: TextInputAction.done,
+                                autofillHints: const [AutofillHints.password],
+                                onSubmitted: (_) {
+                                  if (!isBusy) _submit();
+                                },
+                              ),
+                              SizedBox(height: 12.h),
+                              Padding(
+                                padding: EdgeInsets.only(left: 4),
+                                child: DdtCheckbox(
+                                  value: _rememberMe,
+                                  enabled: !isBusy,
+                                  label: 'Запомнить меня',
+                                  onChanged: (value) =>
+                                      setState(() => _rememberMe = value),
+                                ),
+                              ),
+                              SizedBox(height: 16.h),
+                              Button(
+                                text: isBusy ? 'Подключение...' : 'Войти',
+                                isLoading: isBusy,
+                                onPressed: isBusy ? null : _submit,
+                                borderRadius: DdtTheme.inputControlBorderRadius,
+                              ),
                             ],
-                            onSubmitted: (_) => _passwordFocus.requestFocus(),
                           ),
-                          SizedBox(height: 12.h),
-                          DdtAppInput(
-                            hint: 'Пароль',
-                            prefixIcon: DdtIcons.lock,
-                            controller: _passwordController,
-                            focusNode: _passwordFocus,
-                            enabled: !isBusy,
-                            filled: false,
-                            borderColor: fieldChrome,
-                            focusedBorderColor: fieldChrome,
-                            iconColor: fieldChrome,
-                            type: InputType.password,
-                            textInputAction: TextInputAction.done,
-                            autofillHints: const [AutofillHints.password],
-                            onSubmitted: (_) {
-                              if (!isBusy) _submit();
-                            },
-                          ),
-                          SizedBox(height: 12.h),
-                          Padding(
-                            padding: EdgeInsets.only(left: 4),
-                            child: DdtCheckbox(
-                              value: _rememberMe,
-                              enabled: !isBusy,
-                              label: 'Запомнить меня',
-                              onChanged: (value) =>
-                                  setState(() => _rememberMe = value),
-                            ),
-                          ),
-                          SizedBox(height: 16.h),
-                          Button(
-                            text: isBusy ? 'Подключение...' : 'Войти',
-                            isLoading: isBusy,
-                            onPressed: isBusy ? null : _submit,
-                            borderRadius: DdtTheme.inputControlBorderRadius,
-                          ),
-                        ],
+                        ),
                       ),
-                    ),
+                      if (kIsWeb && owaExtensionBridge.isSupported) ...[
+                        SizedBox(height: 12.h),
+                        const OwaBridgeLoginStatus(),
+                      ],
+                    ],
                   );
                 },
               ),
