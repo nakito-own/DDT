@@ -29,7 +29,9 @@ async def notifications_websocket(
 
     token_hash = context.token_hash
     await notification_hub.connect(token_hash, websocket)
-    ews_notification_service.ensure_worker(context)
+    # client_owa sessions keep mail on the user's IP; do not poll EWS from VPS.
+    if not context.client_owa:
+        ews_notification_service.ensure_worker(context)
 
     await websocket.send_text(
         json.dumps(
@@ -37,7 +39,11 @@ async def notifications_websocket(
                 "event": "connected",
                 "data": {
                     "email": context.email,
-                    "mode": settings.ews_notification_mode,
+                    "mode": (
+                        "client_owa"
+                        if context.client_owa
+                        else settings.ews_notification_mode
+                    ),
                 },
             }
         )

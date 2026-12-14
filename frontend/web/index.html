@@ -236,6 +236,38 @@
       });
     })();
   </script>
+  <script>
+    // Stable ID from chrome_extension/manifest.json "key". Talks to the
+    // extension without a content-script inject / page reload.
+    window.__ddtOwaExt = {
+      extensionId: 'ccplebnlecmcdfdiidnlndhffjmeepfc',
+      send: function (message) {
+        return new Promise(function (resolve, reject) {
+          var runtime = window.chrome && window.chrome.runtime;
+          if (!runtime || typeof runtime.sendMessage !== 'function') {
+            reject(new Error('chrome.runtime unavailable'));
+            return;
+          }
+          try {
+            runtime.sendMessage(
+              window.__ddtOwaExt.extensionId,
+              message,
+              function (response) {
+                var err = runtime.lastError;
+                if (err) {
+                  reject(new Error(err.message || 'OWA Bridge недоступен'));
+                  return;
+                }
+                resolve(response);
+              },
+            );
+          } catch (error) {
+            reject(error);
+          }
+        });
+      },
+    };
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

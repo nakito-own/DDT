@@ -13,7 +13,12 @@ abstract final class DdtToast {
     required String message,
     required ToastType type,
     String? title,
+<<<<<<< HEAD
     Duration duration = const Duration(seconds: 3),
+=======
+    Duration? duration = const Duration(seconds: 3),
+    Alignment alignment = Alignment.topRight,
+>>>>>>> chrome-extension-pipline-trial
     VoidCallback? onTap,
   }) {
     final accentColor = switch (type) {
@@ -30,7 +35,7 @@ abstract final class DdtToast {
     };
 
     toastification.showCustom(
-      alignment: Alignment.topRight,
+      alignment: alignment,
       autoCloseDuration: duration,
       builder: (context, item) => MouseRegion(
         onEnter: (_) => item.pause(),
