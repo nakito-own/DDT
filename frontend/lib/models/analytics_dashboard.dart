@@ -328,6 +328,7 @@ class AnalyticsCharts {
     required this.type,
     required this.block,
     required this.oiv,
+    this.organization = const [],
     required this.module,
     required this.problemCategory,
     required this.statusGroup,
@@ -351,6 +352,7 @@ class AnalyticsCharts {
   final List<AnalyticsCountPoint> type;
   final List<AnalyticsCountPoint> block;
   final List<AnalyticsCountPoint> oiv;
+  final List<AnalyticsCountPoint> organization;
   final List<AnalyticsCountPoint> module;
   final List<AnalyticsCountPoint> problemCategory;
   final List<AnalyticsCountPoint> statusGroup;
@@ -382,6 +384,7 @@ class AnalyticsCharts {
       type: AnalyticsCountPoint.listFromJson(json['type']),
       block: AnalyticsCountPoint.listFromJson(json['block']),
       oiv: AnalyticsCountPoint.listFromJson(json['oiv']),
+      organization: AnalyticsCountPoint.listFromJson(json['organization']),
       module: AnalyticsCountPoint.listFromJson(json['module']),
       problemCategory: AnalyticsCountPoint.listFromJson(
         json['problem_category'],
@@ -526,6 +529,8 @@ class AnalyticsSummary {
     this.member = const [],
     this.source = const [],
     this.completionReason = const [],
+    this.oiv = const [],
+    this.organization = const [],
   });
 
   final List<AnalyticsGroupRow> category;
@@ -535,6 +540,8 @@ class AnalyticsSummary {
   final List<AnalyticsGroupRow> member;
   final List<AnalyticsGroupRow> source;
   final List<AnalyticsGroupRow> completionReason;
+  final List<AnalyticsGroupRow> oiv;
+  final List<AnalyticsGroupRow> organization;
   final AnalyticsCrossMatrix crossMatrix;
 
   factory AnalyticsSummary.fromJson(Map<String, dynamic> json) {
@@ -551,6 +558,8 @@ class AnalyticsSummary {
       completionReason: AnalyticsGroupRow.listFromJson(
         json['completion_reason'],
       ),
+      oiv: AnalyticsGroupRow.listFromJson(json['oiv']),
+      organization: AnalyticsGroupRow.listFromJson(json['organization']),
     );
   }
 }
@@ -568,6 +577,7 @@ class AnalyticsTableRow {
     this.member,
     this.requestedBy,
     this.oiv,
+    this.organization,
     this.createdAt,
     this.completedAt,
     this.resolutionHours,
@@ -592,6 +602,7 @@ class AnalyticsTableRow {
   final String? member;
   final String? requestedBy;
   final String? oiv;
+  final String? organization;
   final DateTime? createdAt;
   final DateTime? completedAt;
   final double? resolutionHours;
@@ -619,6 +630,7 @@ class AnalyticsTableRow {
       member: json['member'] as String?,
       requestedBy: json['requested_by'] as String?,
       oiv: json['oiv'] as String?,
+      organization: json['organization'] as String?,
       createdAt: _dateTime(json['created_at']),
       completedAt: _dateTime(json['completed_at']),
       resolutionHours: _double(json['resolution_hours']),
@@ -761,6 +773,10 @@ class AnalyticsDashboard {
   final AnalyticsCharts charts;
   final AnalyticsSummary summary;
   final AnalyticsRecordsPage records;
+
+  String? get spreadsheetUrl => spreadsheetId.isEmpty
+      ? null
+      : 'https://docs.google.com/spreadsheets/d/$spreadsheetId/edit';
 
   factory AnalyticsDashboard.fromJson(Map<String, dynamic> json) {
     return AnalyticsDashboard(

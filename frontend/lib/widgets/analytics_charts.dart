@@ -1863,6 +1863,7 @@ class AnalyticsHorizontalBarChart extends StatelessWidget {
     this.limit = 10,
     this.onSelect,
     this.percentScale = false,
+    this.compact = false,
   }) : _entries = [for (final p in points) (p.label, p.value.toDouble())],
        _format = _formatCount;
 
@@ -1872,6 +1873,7 @@ class AnalyticsHorizontalBarChart extends StatelessWidget {
     this.limit = 1 << 20,
     this.onSelect,
     this.percentScale = false,
+    this.compact = false,
   }) : _entries = [for (final p in points) (p.label, p.hours)],
        _format = formatAnalyticsHoursAxis;
 
@@ -1880,6 +1882,7 @@ class AnalyticsHorizontalBarChart extends StatelessWidget {
   final int limit;
   final ValueChanged<String>? onSelect;
   final bool percentScale;
+  final bool compact;
 
   static String _formatCount(double value) => '${value.round()}';
 
@@ -1902,7 +1905,7 @@ class AnalyticsHorizontalBarChart extends StatelessWidget {
       color: DdtTheme.textSecondary(context),
     );
 
-    final rowPadding = 6.h;
+    final rowPadding = compact ? 2.h : 6.h;
     return LayoutBuilder(
       builder: (context, constraints) {
         final barHeight = _horizontalBarThickness(
@@ -1933,6 +1936,7 @@ class AnalyticsHorizontalBarChart extends StatelessWidget {
                         barHeight: barHeight,
                         labelStyle: labelStyle,
                         valueStyle: valueStyle,
+                        maxLines: compact ? 1 : 2,
                       );
                       if (onSelect == null) return row;
                       return MouseRegion(
@@ -2678,6 +2682,7 @@ class _ShareBarRow extends StatefulWidget {
     required this.barHeight,
     required this.labelStyle,
     required this.valueStyle,
+    this.maxLines = 2,
   });
 
   final String label;
@@ -2687,6 +2692,7 @@ class _ShareBarRow extends StatefulWidget {
   final double barHeight;
   final TextStyle labelStyle;
   final TextStyle valueStyle;
+  final int maxLines;
 
   @override
   State<_ShareBarRow> createState() => _ShareBarRowState();
@@ -2723,7 +2729,7 @@ class _ShareBarRowState extends State<_ShareBarRow> {
                 flex: 11,
                 child: Text(
                   widget.label,
-                  maxLines: 2,
+                  maxLines: widget.maxLines,
                   overflow: TextOverflow.ellipsis,
                   style: widget.labelStyle.copyWith(
                     fontWeight: _hot ? FontWeight.w700 : FontWeight.w500,

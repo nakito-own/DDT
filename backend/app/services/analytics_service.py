@@ -7,7 +7,13 @@ from time import monotonic
 from app.config import settings
 from app.services.analytics_processor import build_dataset
 from app.services.analytics_queries import AnalyticsFilterSpec, query_dashboard
-from app.services.itsm_export import build_itsm_dataset, sheet_is_itsm_export
+from app.services.itsm_export import (
+    ORG_MAP_SHEET,
+    UNMAPPED_OIV,
+    build_itsm_dataset,
+    parse_org_map,
+    sheet_is_itsm_export,
+)
 from app.services.dashboard_cache import (
     dashboard_slot,
     filter_cache_key,
@@ -158,7 +164,13 @@ class AnalyticsService:
             titles = google_sheets_client.list_sheet_titles(spreadsheet_id)
             tables: list[list[list[object]]] = []
             used: list[str] = []
+            org_map: dict[str, str] = {}
             for title in titles:
+                if title.strip().casefold() == ORG_MAP_SHEET:
+                    org_map = parse_org_map(
+                        google_sheets_client.fetch_sheet_values(spreadsheet_id, title)
+                    )
+                    continue
                 values = google_sheets_client.fetch_sheet_values(spreadsheet_id, title)
                 if not sheet_is_itsm_export(values):
                     continue
@@ -170,12 +182,18 @@ class AnalyticsService:
             raise AnalyticsNotConfiguredError(
                 "В таблице export ITSM нет листов с выгрузкой заявок"
             )
+        if not org_map:
+            logger.warning(
+                "Лист %s пуст или не найден: ОИВ будет «%s»",
+                ORG_MAP_SHEET,
+                UNMAPPED_OIV,
+            )
 
         return {
             "spreadsheet_id": spreadsheet_id,
             "sheet_name": ", ".join(used),
             "fetched_at": datetime.now(timezone.utc),
-            **build_itsm_dataset(tables),
+            **build_itsm_dataset(tables, org_map),
         }
 
     def _read_cache(self, *, allow_stale: bool) -> dict | None:

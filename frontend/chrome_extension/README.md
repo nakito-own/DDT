@@ -50,5 +50,6 @@ Backend по-прежнему выдаёт session token для задач и а
 - Нужен Chrome (или совместимый Chromium)
 - Домен приложения должен попадать под `content_scripts.matches`
   (localhost и любой `https://` по умолчанию)
-- Push/EWS notification workers на сервере по-прежнему зависят от доступа
-  VPS к Exchange
+- Для сессии `client_owa` почта и календарь уведомляют сами себя:
+  приложение опрашивает `service.svc` через это расширение. Задачи по-прежнему
+  приходят с сервера по WebSocket
