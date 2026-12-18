@@ -534,6 +534,7 @@ def _table_row(
         "member": ticket.get("member"),
         "requested_by": ticket.get("requested_by"),
         "oiv": ticket.get("oiv"),
+        "organization": ticket.get("organization"),
         "created_at": ticket.get("created_at"),
         "completed_at": ticket.get("completed_at"),
         "resolution_hours": ticket.get("resolution_hours"),
@@ -580,9 +581,14 @@ def query_dashboard(
         },
         "type": count_by(filtered, "type"),
         "block": count_by(filtered, "block", limit=TOP_CHART_LIMIT),
-        "oiv": count_by(filtered, "oiv", limit=TOP_CHART_LIMIT),
+        "oiv": count_by(filtered, "oiv", limit=None if itsm else TOP_CHART_LIMIT),
+        "organization": count_by(filtered, "organization") if itsm else [],
         "module": count_by(filtered, "module", limit=TOP_CHART_LIMIT),
-        "problem_category": count_by(filtered, "problem_category", limit=TOP_CHART_LIMIT),
+        "problem_category": count_by(
+            filtered,
+            "problem_category",
+            limit=None if itsm else TOP_CHART_LIMIT,
+        ),
         "status_group": count_by_status_group(filtered),
         "error_side": [] if itsm else count_by(filtered, "error_side"),
         "oiv_waiting": []
@@ -612,7 +618,7 @@ def query_dashboard(
         charts["completion_reason"] = count_by(filtered, "completion_reason")
         charts["agile_column"] = count_by(filtered, "agile_column")
         charts["itsm_category"] = count_by(filtered, "itsm_category")
-        charts["executor"] = count_by(filtered, "member", limit=TOP_CHART_LIMIT)
+        charts["executor"] = count_by(filtered, "member")
         summary = {
             "category": aggregate_groups(
                 filtered, "problem_category", with_error_side=False
@@ -624,6 +630,10 @@ def query_dashboard(
             "source": aggregate_groups(filtered, "source", with_error_side=False),
             "completion_reason": aggregate_groups(
                 filtered, "completion_reason", with_error_side=False
+            ),
+            "oiv": aggregate_groups(filtered, "oiv", with_error_side=False),
+            "organization": aggregate_groups(
+                filtered, "organization", with_error_side=False
             ),
             "cross_matrix": build_cross_matrix(
                 filtered, "problem_category", "itsm_category"

@@ -109,6 +109,7 @@ class AnalyticsCharts(BaseModel):
     type: list[CountPoint]
     block: list[CountPoint]
     oiv: list[CountPoint]
+    organization: list[CountPoint] = Field(default_factory=list)
     module: list[CountPoint]
     problem_category: list[CountPoint]
     status_group: list[CountPoint]
@@ -165,6 +166,8 @@ class AnalyticsSummary(BaseModel):
     member: list[AnalyticsGroupRow] = Field(default_factory=list)
     source: list[AnalyticsGroupRow] = Field(default_factory=list)
     completion_reason: list[AnalyticsGroupRow] = Field(default_factory=list)
+    oiv: list[AnalyticsGroupRow] = Field(default_factory=list)
+    organization: list[AnalyticsGroupRow] = Field(default_factory=list)
     cross_matrix: AnalyticsCrossMatrix
 
 
@@ -180,6 +183,7 @@ class AnalyticsTableRow(BaseModel):
     member: str | None = None
     requested_by: str | None = None
     oiv: str | None = None
+    organization: str | None = None
     created_at: datetime | None = None
     completed_at: datetime | None = None
     resolution_hours: float | None = None
