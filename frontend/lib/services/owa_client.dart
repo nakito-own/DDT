@@ -585,6 +585,47 @@ class OwaClient {
     return MailArchiveResult(archivedIds: archived, errors: errors);
   }
 
+  /// Newest inbox messages, including meeting requests, for notifications.
+  Future<List<MailMessage>> fetchRecentInboxItems({int limit = 15}) async {
+    final json = await _call('FindItem', {
+      '__type': 'FindItemJsonRequest:#Exchange',
+      'Header': owaHeader('Exchange2016'),
+      'Body': {
+        '__type': 'FindItemRequest:#Exchange',
+        'ItemShape': {
+          '__type': 'ItemResponseShape:#Exchange',
+          'BaseShape': 'IdOnly',
+          'AdditionalProperties': [
+            for (final field in [
+              'item:Subject',
+              'item:DateTimeReceived',
+              'item:ItemClass',
+              'item:Preview',
+              'message:From',
+              'message:Sender',
+              'message:IsRead',
+              'calendar:Start',
+              'calendar:End',
+              'calendar:Location',
+              'calendar:Organizer',
+            ])
+              {'__type': 'PropertyUri:#Exchange', 'FieldURI': field},
+          ],
+        },
+        'ParentFolderIds': [_distinguishedFolder('inbox')],
+        'Traversal': 'Shallow',
+        'Paging': _page(0, limit),
+        'ViewFilter': 'All',
+        'SortOrder': [_sortOrder('DateTimeReceived', 'Descending')],
+      },
+    });
+    return [
+      for (final item in findItemResults(json))
+        if (mailMessageFromOwaItem(item).id.isNotEmpty)
+          mailMessageFromOwaItem(item),
+    ];
+  }
+
   Future<List<CalendarEvent>> fetchCalendarEvents({
     DateTime? start,
     DateTime? end,

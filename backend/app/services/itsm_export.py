@@ -111,9 +111,11 @@ _DROP_FIELDS = {
     "Решено",
     "Подтверждение от пользователя получено",
     "Блок",
-    "Организация",
     "Категория",
 }
+
+ORG_MAP_SHEET = "org_map_dict"
+UNMAPPED_OIV = "Не сопоставлено"
 
 _ENUM_COLUMNS = (
     ("Тип", True),
@@ -132,6 +134,7 @@ _ENUM_COLUMNS = (
     ("Отвественный исполнитель", False),
     ("Заявитель", False),
     ("ОИВ", False),
+    ("Организация", False),
     ("Модуль", True),
 )
 
@@ -145,13 +148,57 @@ _DATE_COLUMNS = (
 _TEXT_COLUMNS = ("ID заявки", "Тема")
 
 
-def build_itsm_dataset(tables: list[list[list[object]]]) -> dict:
+def build_itsm_dataset(
+    tables: list[list[list[object]]],
+    org_map: dict[str, str] | None = None,
+) -> dict:
     records = _merged_records(tables)
     rows = [_stp_row(index, record) for index, record in enumerate(records, start=1)]
     dataset = build_dataset([_STP_HEADERS, *rows])
-    _attach_export_fields(dataset, records)
+    _attach_export_fields(dataset, records, org_map or {})
     dataset["profile"] = "itsm"
     return dataset
+
+
+_ORG_MAP_ORG_HEADERS = {"organization", "организация"}
+_ORG_MAP_OIV_HEADERS = {"oiv", "оив"}
+
+
+def parse_org_map(values: list[list[object]]) -> dict[str, str]:
+    """Лист org_map_dict: колонки Organization и oiv.
+
+    «Организация» и «ОИВ» тоже принимаются. ИНН и хвост @аккаунт
+    отбрасываются при сопоставлении с заявкой.
+    """
+    rows = [[cell_to_text(item) for item in row] for row in values]
+    header_index = None
+    org_col = None
+    oiv_col = None
+    for index, row in enumerate(rows[:12]):
+        labels = [(cell or "").strip().casefold() for cell in row]
+        org_hits = [i for i, label in enumerate(labels) if label in _ORG_MAP_ORG_HEADERS]
+        oiv_hits = [i for i, label in enumerate(labels) if label in _ORG_MAP_OIV_HEADERS]
+        if org_hits and oiv_hits:
+            header_index = index
+            org_col = org_hits[0]
+            oiv_col = oiv_hits[0]
+            break
+    if header_index is None or org_col is None or oiv_col is None:
+        return {}
+
+    mapping: dict[str, str] = {}
+    for raw in rows[header_index + 1 :]:
+        organization = raw[org_col] if org_col < len(raw) else None
+        oiv = raw[oiv_col] if oiv_col < len(raw) else None
+        key = _org_key(organization)
+        label = (oiv or "").strip()
+        if key and label:
+            mapping[key] = label
+    return mapping
+
+
+def _org_key(value: str | None) -> str:
+    return _organization_name(value).casefold()
 
 
 def _merged_records(
@@ -296,7 +343,11 @@ def _confirmed_label(status: str, satisfaction: str | None) -> str:
     return "Да" if (satisfaction or "") == "satisfied" else ""
 
 
-def _attach_export_fields(dataset: dict, records: list[dict[str, str | None]]) -> None:
+def _attach_export_fields(
+    dataset: dict,
+    records: list[dict[str, str | None]],
+    org_map: dict[str, str],
+) -> None:
     by_id = {}
     for record in records:
         ticket_id = _ticket_id(record.get("ID"))
@@ -353,7 +404,23 @@ def _attach_export_fields(dataset: dict, records: list[dict[str, str | None]]) -
         if updated:
             dates["Дата обновления"] = updated.date().isoformat()
 
+        _apply_org_map(ticket, org_map)
+
     dataset["columns"] = _itsm_columns(dataset["tickets"])
+
+
+def _apply_org_map(ticket: dict, org_map: dict[str, str]) -> None:
+    organization = _organization_name(ticket.get("organization") or ticket.get("oiv"))
+    mapped = org_map.get(_org_key(organization)) if organization else None
+    oiv = mapped or UNMAPPED_OIV
+    ticket["organization"] = organization or None
+    ticket["oiv"] = oiv
+    fields: dict[str, str] = ticket["fields"]
+    if organization:
+        fields["Организация"] = organization
+    else:
+        fields.pop("Организация", None)
+    fields["ОИВ"] = oiv
 
 
 def _itsm_columns(tickets: list[dict]) -> list[dict]:

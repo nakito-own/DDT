@@ -162,7 +162,9 @@ class _DdtAppState extends State<DdtApp> {
             listener: (context, authState) {
               final notif = context.read<NotificationsBloc>();
               if (authState is AuthAuthenticated) {
-                notif.add(const NotificationsConnectRequested());
+                notif.add(
+                  NotificationsConnectRequested(ownerEmail: authState.email),
+                );
                 context.read<MailBloc>().add(const MailInboxLoadRequested());
                 context.read<TasksBloc>().add(const TasksBoardLoadRequested());
                 context.read<CalendarBloc>().add(

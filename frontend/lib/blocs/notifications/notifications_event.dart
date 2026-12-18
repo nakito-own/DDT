@@ -9,7 +9,13 @@ sealed class NotificationsEvent extends Equatable {
 
 /// Подключиться к WebSocket (вызывается после успешного логина).
 final class NotificationsConnectRequested extends NotificationsEvent {
-  const NotificationsConnectRequested();
+  const NotificationsConnectRequested({this.ownerEmail = ''});
+
+  /// Mailbox owner. Used to tell a personal event from an invitation.
+  final String ownerEmail;
+
+  @override
+  List<Object?> get props => [ownerEmail];
 }
 
 /// Отключиться от WebSocket (вызывается при логауте).

@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get_storage/get_storage.dart';
 import 'package:intl/intl.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../theme/ddt_icons.dart';
 
 import '../blocs/analytics/analytics_bloc.dart';
@@ -672,6 +673,33 @@ class _DashboardHeader extends StatelessWidget {
             color: DdtTheme.textMuted(context),
           ),
         ),
+        if (loaded != null &&
+            dashboardKind.loadsFromGoogleSheets &&
+            loaded.spreadsheetUrl != null)
+          Padding(
+            padding: EdgeInsets.only(top: 4.h),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: MouseRegion(
+                cursor: SystemMouseCursors.click,
+                child: GestureDetector(
+                  onTap: () => launchUrl(
+                    Uri.parse(loaded.spreadsheetUrl!),
+                    mode: LaunchMode.externalApplication,
+                  ),
+                  child: Text(
+                    'Google Таблица',
+                    style: DdtTheme.style(
+                      fontSize: DdtTypography.captionSize,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.primary,
+                      decoration: TextDecoration.underline,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
         if (error != null)
           Padding(
             padding: EdgeInsets.only(top: 6.h),
@@ -924,6 +952,15 @@ class _StpKpiGrid extends StatelessWidget {
   }
 }
 
+const _allHorizontalBars = 1000000;
+
+/// Panel grows with every bar so a horizontal chart is not clipped to a top-10.
+double _fullHorizontalPanelHeight(int rowCount, double floor) {
+  if (rowCount < 1) return floor;
+  final needed = (120 + rowCount * 44).h;
+  return needed < floor ? floor : needed;
+}
+
 /// Extra vertical space for the OIV waiting panel (long subtitle + many rows).
 double _oivWaitingPanelHeight({
   required bool wide,
@@ -998,7 +1035,16 @@ class _AnalyticsChartGrid extends StatelessWidget {
     if (itsm) {
       Widget card(String title, Widget child, {String? subtitle}) =>
           AnalyticsPanel(title: title, subtitle: subtitle, child: child);
+      Widget bars(List<AnalyticsCountPoint> points) => AnalyticsHorizontalBarChart(
+        points: points,
+        limit: _allHorizontalBars,
+      );
       final gapBox = SizedBox(height: gap);
+      final pairHeight = wide ? 460.h : 400.h;
+      final executorRows = skeleton ? 0 : data?.executor.length ?? 0;
+      final organizations = data == null
+          ? const <AnalyticsCountPoint>[]
+          : (data.organization.isNotEmpty ? data.organization : data.oiv);
       final layout = Column(
         children: [
           SizedBox(
@@ -1021,40 +1067,47 @@ class _AnalyticsChartGrid extends StatelessWidget {
                   ),
           ),
           gapBox,
+          _ItsmExpandableBars(
+            title: 'Организации',
+            points: organizations,
+            skeleton: skeleton || data == null,
+          ),
+          gapBox,
+          _ItsmExpandableBars(
+            title: 'ОИВ',
+            subtitle: 'по листу org_map_dict: Организация → ОИВ',
+            points: data?.oiv ?? const [],
+            skeleton: skeleton || data == null,
+          ),
+          gapBox,
+          _ItsmExpandableBars(
+            title: 'Услуги',
+            points: data?.problemCategory ?? const [],
+            skeleton: skeleton || data == null,
+          ),
+          gapBox,
           _ResponsiveRow(
             wide: wide,
-            height: chartHeight,
+            height: pairHeight,
             gap: gap,
             children: [
-              card(
-                'Услуги',
-                plot(
-                  (charts) => AnalyticsHorizontalBarChart(
-                    points: charts.problemCategory,
-                  ),
-                ),
-              ),
-              card(
-                'Организации',
-                plot((charts) => AnalyticsHorizontalBarChart(points: charts.oiv)),
-              ),
               card(
                 'Модули',
                 plot((charts) => AnalyticsBarChart(points: charts.module)),
                 subtitle: 'по ссылке #resource',
+              ),
+              card(
+                'Класс заявки',
+                plot((charts) => AnalyticsDonutChart(points: charts.itsmCategory)),
               ),
             ],
           ),
           gapBox,
           _ResponsiveRow(
             wide: wide,
-            height: chartHeight,
+            height: pairHeight,
             gap: gap,
             children: [
-              card(
-                'Класс заявки',
-                plot((charts) => AnalyticsDonutChart(points: charts.itsmCategory)),
-              ),
               card(
                 'Статусы',
                 plot(
@@ -1073,7 +1126,7 @@ class _AnalyticsChartGrid extends StatelessWidget {
           gapBox,
           _ResponsiveRow(
             wide: wide,
-            height: chartHeight,
+            height: pairHeight,
             gap: gap,
             children: [
               card(
@@ -1087,23 +1140,17 @@ class _AnalyticsChartGrid extends StatelessWidget {
                       AnalyticsDonutChart(points: charts.completionReason),
                 ),
               ),
-              card(
-                'Колонка доски',
-                plot((charts) => AnalyticsBarChart(points: charts.agileColumn)),
-              ),
             ],
           ),
           gapBox,
           _ResponsiveRow(
             wide: wide,
-            height: tallChartHeight,
+            height: pairHeight,
             gap: gap,
             children: [
               card(
-                'Исполнители',
-                plot(
-                  (charts) => AnalyticsHorizontalBarChart(points: charts.executor),
-                ),
+                'Колонка доски',
+                plot((charts) => AnalyticsBarChart(points: charts.agileColumn)),
               ),
               card(
                 'Динамика по дням: создание, закрытие, решение',
@@ -1115,6 +1162,14 @@ class _AnalyticsChartGrid extends StatelessWidget {
                 ),
               ),
             ],
+          ),
+          gapBox,
+          SizedBox(
+            height: _fullHorizontalPanelHeight(executorRows, pairHeight),
+            child: card(
+              'Исполнители',
+              plot((charts) => bars(charts.executor)),
+            ),
           ),
           gapBox,
           SizedBox(
@@ -1307,6 +1362,7 @@ class _SummarySection extends StatelessWidget {
         Text(
           itsm
               ? 'Агрегаты считаются по выгрузке ITSM и активным фильтрам. '
+                  'ОИВ подставляется из листа org_map_dict по полю «Организация». '
                   'Время решения — от Created At до Completed At. SLA — Completed At не позже Resolution Target. '
                   'Комментариев, стороны ошибки и длительности ожидания клиента в выгрузке нет.'
               : 'Агрегаты пересчитываются по активным фильтрам. Скорость реакции — разница между 1-м и 2-м комментарием. '
@@ -1329,6 +1385,26 @@ class _SummarySection extends StatelessWidget {
         ),
         gap,
         if (itsm) ...[
+          panel(
+            'По ОИВ',
+            AnalyticsGroupTable(
+              nameTitle: 'ОИВ',
+              rows: summary.oiv,
+              itsmBaseUrl: baseUrl,
+              showReaction: false,
+            ),
+          ),
+          gap,
+          panel(
+            'По организациям',
+            AnalyticsGroupTable(
+              nameTitle: 'Организация',
+              rows: summary.organization,
+              itsmBaseUrl: baseUrl,
+              showReaction: false,
+            ),
+          ),
+          gap,
           panel(
             'По исполнителям',
             AnalyticsGroupTable(
@@ -1584,6 +1660,65 @@ class _ResponsiveRow extends StatelessWidget {
             Expanded(child: children[index]),
           ],
         ],
+      ),
+    );
+  }
+}
+
+const _rankPreview = 10;
+
+double _itsmRankHeight(int rows, {required bool subtitle}) {
+  final count = rows < 1 ? _rankPreview : rows;
+  final header = subtitle ? 100.0 : 76.0;
+  return (header + count * 22).h;
+}
+
+class _ItsmExpandableBars extends StatefulWidget {
+  const _ItsmExpandableBars({
+    required this.title,
+    required this.points,
+    this.subtitle,
+    this.skeleton = false,
+  });
+
+  final String title;
+  final String? subtitle;
+  final List<AnalyticsCountPoint> points;
+  final bool skeleton;
+
+  @override
+  State<_ItsmExpandableBars> createState() => _ItsmExpandableBarsState();
+}
+
+class _ItsmExpandableBarsState extends State<_ItsmExpandableBars> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final total = widget.points.length;
+    final canExpand = !widget.skeleton && total > _rankPreview;
+    final expanded = _expanded && canExpand;
+    final visible = widget.skeleton || total == 0
+        ? _rankPreview
+        : (expanded ? total : (total < _rankPreview ? total : _rankPreview));
+    return SizedBox(
+      height: _itsmRankHeight(visible, subtitle: widget.subtitle != null),
+      child: AnalyticsPanel(
+        title: widget.title,
+        subtitle: widget.subtitle,
+        headerTrailing: canExpand
+            ? TextButton(
+                onPressed: () => setState(() => _expanded = !_expanded),
+                child: Text(expanded ? 'Свернуть' : 'Отобразить все'),
+              )
+            : null,
+        child: widget.skeleton
+            ? const AnalyticsSkeletonFill()
+            : AnalyticsHorizontalBarChart(
+                points: widget.points,
+                limit: expanded ? total : _rankPreview,
+                compact: true,
+              ),
       ),
     );
   }
