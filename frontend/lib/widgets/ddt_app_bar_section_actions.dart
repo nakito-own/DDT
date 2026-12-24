@@ -644,9 +644,7 @@ class _AnalyticsAppBarActionsState extends State<_AnalyticsAppBarActions> {
 
   String _selectionKey(AnalyticsState state) {
     return switch (state.dashboardKind) {
-      AnalyticsDashboardKind.stp => 'stp',
       AnalyticsDashboardKind.stpItsm => 'stp_itsm',
-      AnalyticsDashboardKind.krrWorks => 'krr',
       AnalyticsDashboardKind.tasksPersonal => state.ownerId == null
           ? 'personal'
           : 'shared:${state.ownerId}',
@@ -656,9 +654,7 @@ class _AnalyticsAppBarActionsState extends State<_AnalyticsAppBarActions> {
 
   String _selectionLabel(AnalyticsState state, List<Space> spaces) {
     return switch (state.dashboardKind) {
-      AnalyticsDashboardKind.stp => AnalyticsDashboardKind.stp.title,
       AnalyticsDashboardKind.stpItsm => AnalyticsDashboardKind.stpItsm.title,
-      AnalyticsDashboardKind.krrWorks => 'Версии работ КРР МР',
       AnalyticsDashboardKind.tasksPersonal => () {
         final ownerId = state.ownerId;
         if (ownerId == null) return 'Личные задачи';
@@ -725,17 +721,9 @@ class _AnalyticsAppBarActionsState extends State<_AnalyticsAppBarActions> {
             final label = _selectionLabel(state, spaces);
 
             final options = [
-              const DdtFilterOption(
-                key: 'stp',
-                label: 'КРР МР — Аналитика СТП',
-              ),
               DdtFilterOption(
                 key: 'stp_itsm',
                 label: AnalyticsDashboardKind.stpItsm.title,
-              ),
-              const DdtFilterOption(
-                key: 'krr',
-                label: 'Версии работ КРР МР',
               ),
               const DdtFilterOption(key: 'personal', label: 'Личные задачи'),
               for (final queue in _queues)
@@ -758,19 +746,11 @@ class _AnalyticsAppBarActionsState extends State<_AnalyticsAppBarActions> {
               selected: {selectedKey},
               emptyLabel: 'Нет дашбордов',
               onSelected: (key) {
-                if (key == 'stp') {
-                  _selectDashboard(context, kind: AnalyticsDashboardKind.stp);
-                  return;
-                }
                 if (key == 'stp_itsm') {
                   _selectDashboard(
                     context,
                     kind: AnalyticsDashboardKind.stpItsm,
                   );
-                  return;
-                }
-                if (key == 'krr') {
-                  _selectDashboard(context, kind: AnalyticsDashboardKind.krrWorks);
                   return;
                 }
                 if (key == 'personal') {

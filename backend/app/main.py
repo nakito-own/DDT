@@ -14,7 +14,6 @@ from app.routers import (
     ews_auth,
     ews_notifications,
     health,
-    krr,
     notes,
     owa,
     spaces,
@@ -112,4 +111,3 @@ if _role in {"all", "analytics"}:
         prefix="/api/task-analytics",
         tags=["task-analytics"],
     )
-    app.include_router(krr.router, prefix="/api/krr", tags=["krr"])

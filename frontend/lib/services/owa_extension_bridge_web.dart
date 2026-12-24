@@ -82,21 +82,95 @@ class OwaExtensionBridge {
     required String action,
     required Map<String, dynamic> body,
   }) async {
+    final decoded = await callServiceJson(action: action, body: body);
+    if (decoded is Map<String, dynamic>) return decoded;
+    if (decoded is Map) {
+      return decoded.map((key, value) => MapEntry('$key', value));
+    }
+    throw Exception('OWA extension вернул не JSON');
+  }
+
+  Future<dynamic> callServiceJson({
+    required String action,
+    required Map<String, dynamic> body,
+  }) async {
     final payload = await _request('service', {
       'action': action,
       'body': body,
     }, timeout: _callTimeout);
-    final raw = payload['body'];
-    if (raw is Map<String, dynamic>) return raw;
+    return _decodeServiceBody(payload['body']);
+  }
+
+  Future<Uint8List?> fetchPersonaPhoto({
+    required String email,
+    required String personId,
+    String? adObjectId,
+    String size = 'HR96x96',
+  }) async {
+    final params = <String, String>{
+      'UA': '0',
+      'size': size,
+      if (email.isNotEmpty) 'email': email,
+      if (personId.isNotEmpty) 'personId': personId,
+      if ((adObjectId ?? '').isNotEmpty) 'adObjectId': adObjectId!,
+    };
+    final path =
+        '/owa/service.svc/s/GetPersonaPhoto?${Uri(queryParameters: params).query}';
+    try {
+      final payload = await owaHttp(
+        method: 'GET',
+        path: path,
+        responseType: 'base64',
+      );
+      final status = (payload['status'] as num?)?.toInt() ?? 0;
+      if (status < 200 || status >= 300) {
+        throw Exception('OWA вернул HTTP $status');
+      }
+      return _photoBytes(payload);
+    } catch (_) {
+      final payload = await _request('photo', {
+        'email': email,
+        'personId': personId,
+        'adObjectId': adObjectId ?? '',
+        'size': size,
+      }, timeout: _callTimeout);
+      return _photoBytes(payload);
+    }
+  }
+
+  Future<Map<String, dynamic>> owaHttp({
+    required String method,
+    required String path,
+    Object? body,
+    String? action,
+    String responseType = 'text',
+  }) {
+    return _request('http', {
+      'method': method,
+      'path': path,
+      'body': ?body,
+      'action': ?action,
+      'responseType': responseType,
+    }, timeout: _callTimeout);
+  }
+
+  Uint8List? _photoBytes(Map<String, dynamic> payload) {
+    if (payload['empty'] == true) return null;
+    final raw = payload['base64']?.toString() ?? '';
+    if (raw.isEmpty) return null;
+    final bytes = Uint8List.fromList(base64Decode(raw));
+    if (bytes.length <= 64) return null;
+    return bytes;
+  }
+
+  dynamic _decodeServiceBody(dynamic raw) {
+    if (raw is Map<String, dynamic> || raw is List) return raw;
     if (raw is Map) {
       return raw.map((key, value) => MapEntry('$key', value));
     }
     if (raw is String) {
-      final decoded = jsonDecode(raw);
-      if (decoded is Map<String, dynamic>) return decoded;
-      if (decoded is Map) {
-        return decoded.map((key, value) => MapEntry('$key', value));
-      }
+      if (raw.trim().isEmpty) return <String, dynamic>{};
+      return jsonDecode(raw);
     }
     throw Exception('OWA extension вернул не JSON');
   }
@@ -184,11 +258,7 @@ class OwaExtensionBridge {
     _pending[id] = completer;
 
     web.window.postMessage(
-      <String, dynamic>{
-        ...message,
-        'direction': 'request',
-        'id': id,
-      }.jsify(),
+      <String, dynamic>{...message, 'direction': 'request', 'id': id}.jsify(),
       '*'.toJS,
     );
 

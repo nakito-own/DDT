@@ -41,6 +41,9 @@ cd frontend && zip -r web/owa-bridge.zip chrome_extension -x "*.DS_Store" -x "*.
 1. На странице Ctatyc content script принимает `postMessage`
 2. Background делает forms-login на OWA и хранит cookie / canary
 3. Flutter web шлёт JSON actions в расширение вместо `/api/owa/service`
+4. Начиная с протокола 2 расширение — универсальный туннель к
+   `https://owa.mos.ru/owa/*`: новые `service.svc` actions и GET-методы
+   добавляются во frontend и не требуют новой версии расширения
 
 Backend по-прежнему выдаёт session token для задач и аналитики
 (`auth_mode=client_owa`), но не проверяет пароль через EWS с VPS.

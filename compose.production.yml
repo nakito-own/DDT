@@ -175,7 +175,6 @@ services:
       DTW_TIMEOUT_SECONDS: ${DTW_TIMEOUT_SECONDS:-120}
       DTW_OFFSET_PARAM: ${DTW_OFFSET_PARAM:-offset}
       DTW_LIMIT_PARAM: ${DTW_LIMIT_PARAM:-limit}
-      KRR_QUERY_TIMEOUT_MS: ${KRR_QUERY_TIMEOUT_MS:-20000}
       APP_ROLE: analytics
     volumes:
       - ${DDT_SECRETS_DIR:-/opt/ddt/shared/secrets}:/app/secrets:ro

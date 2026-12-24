@@ -115,7 +115,9 @@ _DROP_FIELDS = {
 }
 
 ORG_MAP_SHEET = "org_map_dict"
+MARKING_SHEET = "marking"
 UNMAPPED_OIV = "Не сопоставлено"
+UNMARKED_LABEL = "Не размечено"
 
 _ENUM_COLUMNS = (
     ("Тип", True),
@@ -136,6 +138,8 @@ _ENUM_COLUMNS = (
     ("ОИВ", False),
     ("Организация", False),
     ("Модуль", True),
+    ("Блок системы", False),
+    ("Категория проблемы", False),
 )
 
 _DATE_COLUMNS = (
@@ -151,17 +155,60 @@ _TEXT_COLUMNS = ("ID заявки", "Тема")
 def build_itsm_dataset(
     tables: list[list[list[object]]],
     org_map: dict[str, str] | None = None,
+    marking_map: dict[str, dict[str, str]] | None = None,
 ) -> dict:
     records = _merged_records(tables)
     rows = [_stp_row(index, record) for index, record in enumerate(records, start=1)]
     dataset = build_dataset([_STP_HEADERS, *rows])
-    _attach_export_fields(dataset, records, org_map or {})
+    _attach_export_fields(dataset, records, org_map or {}, marking_map or {})
     dataset["profile"] = "itsm"
     return dataset
 
 
 _ORG_MAP_ORG_HEADERS = {"organization", "организация"}
 _ORG_MAP_OIV_HEADERS = {"oiv", "оив"}
+
+
+_MARKING_ID_HEADERS = {"id"}
+_MARKING_BLOCK_HEADERS = {"system_block", "блок системы", "блок"}
+_MARKING_CATEGORY_HEADERS = {"category", "категория", "категория проблемы"}
+
+
+def parse_marking(values: list[list[object]]) -> dict[str, dict[str, str]]:
+    """Лист marking: ID, system_block, category. Ключ — ID заявки."""
+    rows = [[cell_to_text(item) for item in row] for row in values]
+    header_index = None
+    id_col = None
+    block_col = None
+    category_col = None
+    for index, row in enumerate(rows[:12]):
+        labels = [(cell or "").strip().casefold() for cell in row]
+        id_hits = [i for i, label in enumerate(labels) if label in _MARKING_ID_HEADERS]
+        block_hits = [i for i, label in enumerate(labels) if label in _MARKING_BLOCK_HEADERS]
+        category_hits = [
+            i for i, label in enumerate(labels) if label in _MARKING_CATEGORY_HEADERS
+        ]
+        if id_hits and block_hits and category_hits:
+            header_index = index
+            id_col = id_hits[0]
+            block_col = block_hits[0]
+            category_col = category_hits[0]
+            break
+    if header_index is None or id_col is None or block_col is None or category_col is None:
+        return {}
+
+    mapping: dict[str, dict[str, str]] = {}
+    for raw in rows[header_index + 1 :]:
+        ticket_id = _ticket_id(raw[id_col] if id_col < len(raw) else None)
+        if not ticket_id:
+            continue
+        block = (raw[block_col] if block_col < len(raw) else None) or ""
+        category = (raw[category_col] if category_col < len(raw) else None) or ""
+        mapping[ticket_id] = {
+            "system_block": block.strip(),
+            "category": category.strip(),
+        }
+    return mapping
 
 
 def parse_org_map(values: list[list[object]]) -> dict[str, str]:
@@ -347,6 +394,7 @@ def _attach_export_fields(
     dataset: dict,
     records: list[dict[str, str | None]],
     org_map: dict[str, str],
+    marking_map: dict[str, dict[str, str]],
 ) -> None:
     by_id = {}
     for record in records:
@@ -398,6 +446,7 @@ def _attach_export_fields(
         fields["Оценка"] = satisfaction
         fields["Колонка доски"] = agile
         ticket["problem_category"] = service or None
+        _apply_marking(ticket, marking_map.get(ticket["id"]))
 
         dates: dict[str, str] = ticket["dates"]
         dates.pop("Дата взятия в работу", None)
@@ -407,6 +456,16 @@ def _attach_export_fields(
         _apply_org_map(ticket, org_map)
 
     dataset["columns"] = _itsm_columns(dataset["tickets"])
+
+
+def _apply_marking(ticket: dict, marking: dict[str, str] | None) -> None:
+    block = ((marking or {}).get("system_block") or "").strip() or UNMARKED_LABEL
+    category = ((marking or {}).get("category") or "").strip() or UNMARKED_LABEL
+    ticket["system_block"] = block
+    ticket["marking_category"] = category
+    fields: dict[str, str] = ticket["fields"]
+    fields["Блок системы"] = block
+    fields["Категория проблемы"] = category
 
 
 def _apply_org_map(ticket: dict, org_map: dict[str, str]) -> None:

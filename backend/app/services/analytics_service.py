@@ -5,12 +5,13 @@ from threading import Lock
 from time import monotonic
 
 from app.config import settings
-from app.services.analytics_processor import build_dataset
 from app.services.analytics_queries import AnalyticsFilterSpec, query_dashboard
 from app.services.itsm_export import (
+    MARKING_SHEET,
     ORG_MAP_SHEET,
     UNMAPPED_OIV,
     build_itsm_dataset,
+    parse_marking,
     parse_org_map,
     sheet_is_itsm_export,
 )
@@ -39,7 +40,7 @@ class _CachedDataset:
 
 
 class AnalyticsService:
-    def __init__(self, source: str = "stp") -> None:
+    def __init__(self, source: str = "stp_itsm") -> None:
         self.source = source
         self._lock = Lock()
         self._fetch_lock = Lock()
@@ -127,31 +128,7 @@ class AnalyticsService:
             return payload
 
     def _fetch_and_parse(self) -> dict:
-        if self.source == "stp_itsm":
-            return self._fetch_itsm()
-        return self._fetch_stp()
-
-    def _fetch_stp(self) -> dict:
-        spreadsheet_id = settings.google_sheets_spreadsheet_id.strip()
-        sheet_name = settings.google_sheets_sheet_name.strip()
-        if not spreadsheet_id or not sheet_name:
-            raise AnalyticsNotConfiguredError(
-                "GOOGLE_SHEETS_SPREADSHEET_ID and GOOGLE_SHEETS_SHEET_NAME are required"
-            )
-
-        try:
-            values = google_sheets_client.fetch_sheet_values(
-                spreadsheet_id, sheet_name
-            )
-        except GoogleSheetsConfigError as exc:
-            raise AnalyticsNotConfiguredError(str(exc)) from exc
-
-        return {
-            "spreadsheet_id": spreadsheet_id,
-            "sheet_name": sheet_name,
-            "fetched_at": datetime.now(timezone.utc),
-            **build_dataset(values),
-        }
+        return self._fetch_itsm()
 
     def _fetch_itsm(self) -> dict:
         spreadsheet_id = settings.google_sheets_itsm_spreadsheet_id.strip()
@@ -165,9 +142,16 @@ class AnalyticsService:
             tables: list[list[list[object]]] = []
             used: list[str] = []
             org_map: dict[str, str] = {}
+            marking_map: dict[str, dict[str, str]] = {}
             for title in titles:
-                if title.strip().casefold() == ORG_MAP_SHEET:
+                folded = title.strip().casefold()
+                if folded == ORG_MAP_SHEET:
                     org_map = parse_org_map(
+                        google_sheets_client.fetch_sheet_values(spreadsheet_id, title)
+                    )
+                    continue
+                if folded == MARKING_SHEET:
+                    marking_map = parse_marking(
                         google_sheets_client.fetch_sheet_values(spreadsheet_id, title)
                     )
                     continue
@@ -188,12 +172,17 @@ class AnalyticsService:
                 ORG_MAP_SHEET,
                 UNMAPPED_OIV,
             )
+        if not marking_map:
+            logger.warning(
+                "Лист %s пуст или не найден: блок и категория будут «Не размечено»",
+                MARKING_SHEET,
+            )
 
         return {
             "spreadsheet_id": spreadsheet_id,
             "sheet_name": ", ".join(used),
             "fetched_at": datetime.now(timezone.utc),
-            **build_itsm_dataset(tables, org_map),
+            **build_itsm_dataset(tables, org_map, marking_map),
         }
 
     def _read_cache(self, *, allow_stale: bool) -> dict | None:
@@ -214,10 +203,7 @@ class AnalyticsService:
 
 
 analytics_service = AnalyticsService()
-itsm_analytics_service = AnalyticsService(source="stp_itsm")
 
 
 def analytics_service_for(source: str) -> AnalyticsService:
-    if source == "stp_itsm":
-        return itsm_analytics_service
     return analytics_service

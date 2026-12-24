@@ -67,7 +67,6 @@ class Settings(BaseSettings):
     # процессы в compose, у почты и аналитики свой потолок CPU.
     app_role: Literal["all", "api", "mail", "analytics"] = "all"
     dashboard_queue_timeout_seconds: float = 5.0
-    krr_query_timeout_ms: int = 20000
 
 
 settings = Settings()

@@ -495,6 +495,56 @@ class EwsApi {
     return _owa.fetchContacts(limit: limit, search: search);
   }
 
+  Future<List<ContactDirectory>> fetchContactDirectories() {
+    return _owa.fetchContactDirectories();
+  }
+
+  Future<ContactFindResult> findPeople({
+    required ContactDirectory directory,
+    String query = '',
+    int offset = 0,
+    int limit = 50,
+  }) {
+    return _owa.findPeople(
+      directory: directory,
+      query: query,
+      offset: offset,
+      limit: limit,
+    );
+  }
+
+  Future<Contact> fetchPersona(String personaId) {
+    return _owa.fetchPersona(personaId);
+  }
+
+  Future<ContactOrganization> fetchOrganizationHierarchy({
+    required String email,
+    String? galObjectGuid,
+  }) {
+    return _owa.fetchOrganizationHierarchy(
+      email: email,
+      galObjectGuid: galObjectGuid,
+    );
+  }
+
+  Future<List<String>> fetchPersonaNotes(String personaId) {
+    return _owa.fetchPersonaNotes(personaId);
+  }
+
+  Future<Uint8List?> fetchPersonaPhoto({
+    required String personId,
+    String? email,
+    String? adObjectId,
+    String size = 'HR96x96',
+  }) {
+    return _owa.fetchPersonaPhoto(
+      personId: personId,
+      email: email,
+      adObjectId: adObjectId,
+      size: size,
+    );
+  }
+
   String? _readError(http.Response response) {
     try {
       final data = jsonDecode(response.body);
