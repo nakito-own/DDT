@@ -966,6 +966,39 @@ class AnalyticsEmptyChart extends StatelessWidget {
   }
 }
 
+const _donutOtherLabel = 'Другое';
+const _donutOtherShare = 0.01;
+
+List<AnalyticsCountPoint> groupSmallDonutSlices(
+  List<AnalyticsCountPoint> points,
+) {
+  final total = points.fold<int>(0, (sum, item) => sum + item.value);
+  if (total <= 0) return points;
+
+  final kept = <AnalyticsCountPoint>[];
+  var other = 0;
+  for (final point in points) {
+    if (point.value / total < _donutOtherShare) {
+      other += point.value;
+    } else {
+      kept.add(point);
+    }
+  }
+  if (other <= 0) return kept;
+
+  final existing = kept.indexWhere((point) => point.label == _donutOtherLabel);
+  if (existing >= 0) {
+    final current = kept[existing];
+    kept[existing] = AnalyticsCountPoint(
+      label: current.label,
+      value: current.value + other,
+    );
+    return kept;
+  }
+  kept.add(AnalyticsCountPoint(label: _donutOtherLabel, value: other));
+  return kept;
+}
+
 class AnalyticsDonutChart extends StatelessWidget {
   const AnalyticsDonutChart({
     super.key,
@@ -984,11 +1017,12 @@ class AnalyticsDonutChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final total = points.fold<int>(0, (sum, item) => sum + item.value);
+    final slices = groupSmallDonutSlices(points);
+    final total = slices.fold<int>(0, (sum, item) => sum + item.value);
     if (total == 0) return const AnalyticsEmptyChart();
 
     final sliceColors = _donutSliceColors(
-      points,
+      slices,
       preferStatusColors: preferStatusColors,
     );
     Color sliceColor(int index, AnalyticsCountPoint point) => sliceColors[index];
@@ -1037,18 +1071,18 @@ class AnalyticsDonutChart extends StatelessWidget {
                             response?.touchedSection?.touchedSectionIndex ?? -1;
                         if (event is FlTapUpEvent &&
                             index >= 0 &&
-                            index < points.length) {
-                          onSliceTap?.call(points[index].label);
+                            index < slices.length) {
+                          onSliceTap?.call(slices[index].label);
                         }
                         if (!event.isInterestedForInteractions ||
                             index < 0 ||
-                            index >= points.length) {
+                            index >= slices.length) {
                           setHover(null);
                           tooltip.hide();
                           return;
                         }
                         setHover(index);
-                        final point = points[index];
+                        final point = slices[index];
                         final percent = (point.value / total * 100).round();
                         _syncChartTooltip(
                           tooltip: tooltip,
@@ -1059,11 +1093,11 @@ class AnalyticsDonutChart extends StatelessWidget {
                       },
                     ),
                     sections: [
-                      for (var index = 0; index < points.length; index++)
+                      for (var index = 0; index < slices.length; index++)
                         PieChartSectionData(
-                          value: points[index].value.toDouble(),
+                          value: slices[index].value.toDouble(),
                           color: () {
-                            final base = sliceColor(index, points[index]);
+                            final base = sliceColor(index, slices[index]);
                             final hot = hover == index;
                             final dimmed = hover != null && !hot;
                             if (dimmed) return base.withValues(alpha: 0.4);
@@ -1072,8 +1106,8 @@ class AnalyticsDonutChart extends StatelessWidget {
                           }(),
                           radius: chartSize * (hover == index ? 0.27 : 0.2),
                           cornerRadius: 4,
-                          title: points[index].value / total * 100 >= 12
-                              ? '${(points[index].value / total * 100).round()}%'
+                          title: slices[index].value / total * 100 >= 12
+                              ? '${(slices[index].value / total * 100).round()}%'
                               : '',
                           titleStyle: DdtTheme.style(
                             fontSize: DdtTypography.microSize,
@@ -1119,7 +1153,7 @@ class AnalyticsDonutChart extends StatelessWidget {
               : math.min(constraints.maxWidth - 8.w, 320.w);
 
           Widget legendRow(int index) {
-            final point = points[index];
+            final point = slices[index];
             final percent = (point.value / total * 100).round();
             final color = sliceColor(index, point);
             final hot = hover == index;
@@ -1131,7 +1165,7 @@ class AnalyticsDonutChart extends StatelessWidget {
               child: GestureDetector(
               onTap: onSliceTap == null
                   ? null
-                  : () => onSliceTap!(points[index].label),
+                  : () => onSliceTap!(slices[index].label),
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 160),
                 curve: Curves.easeOutCubic,
@@ -1207,21 +1241,14 @@ class AnalyticsDonutChart extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    for (var index = 0; index < points.length; index++) ...[
+                    for (var index = 0; index < slices.length; index++) ...[
                       if (index > 0) SizedBox(height: 4.h),
                       legendRow(index),
                     ],
                   ],
                 );
                 if (!maxHeight.isFinite || maxHeight <= 0) return column;
-                return FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: legendWidth),
-                    child: column,
-                  ),
-                );
+                return SingleChildScrollView(child: column);
               },
             ),
           );
@@ -1606,7 +1633,34 @@ class AnalyticsWeeklyChart extends StatelessWidget {
   }
 }
 
-class AnalyticsTrendChart extends StatelessWidget {
+mixin _ToggleableSeries<T extends StatefulWidget> on State<T> {
+  final hiddenSeries = <String>{};
+
+  void pruneHiddenSeries(Iterable<String> names) {
+    final allowed = names.toSet();
+    hiddenSeries.removeWhere((name) => !allowed.contains(name));
+  }
+
+  void toggleSeries(String name, Iterable<String> names) {
+    setState(() {
+      if (hiddenSeries.contains(name)) {
+        hiddenSeries.remove(name);
+        return;
+      }
+      final list = names.toList();
+      if (list.length > 1) {
+        final visible =
+            list.where((item) => !hiddenSeries.contains(item)).length;
+        if (visible <= 1) return;
+      }
+      hiddenSeries.add(name);
+    });
+  }
+
+  bool seriesVisible(String name) => !hiddenSeries.contains(name);
+}
+
+class AnalyticsTrendChart extends StatefulWidget {
   const AnalyticsTrendChart({
     super.key,
     required this.trend,
@@ -1623,19 +1677,46 @@ class AnalyticsTrendChart extends StatelessWidget {
   final String secondarySeriesName;
 
   @override
+  State<AnalyticsTrendChart> createState() => _AnalyticsTrendChartState();
+}
+
+class _AnalyticsTrendChartState extends State<AnalyticsTrendChart>
+    with _ToggleableSeries {
+  List<String> get _seriesNames {
+    final primary = widget.seriesName ?? 'Создано';
+    if (widget.seriesName != null) return [primary];
+    return [primary, widget.secondarySeriesName];
+  }
+
+  @override
+  void didUpdateWidget(covariant AnalyticsTrendChart oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    pruneHiddenSeries(_seriesNames);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final trend = widget.trend;
     if (trend.isEmpty) return const AnalyticsEmptyChart();
 
-    final single = seriesName != null;
-    final primaryLabel = seriesName ?? 'Создано';
+    final single = widget.seriesName != null;
+    final primaryLabel = widget.seriesName ?? 'Создано';
+    final secondaryLabel = widget.secondarySeriesName;
+    final showPrimary = seriesVisible(primaryLabel);
+    final showSecondary = !single && seriesVisible(secondaryLabel);
     final legend = _ChartLegend(
       items: [
-        _LegendItem(primaryLabel, _palette[0]),
-        if (!single) _LegendItem(secondarySeriesName, _palette[1]),
+        _LegendItem(primaryLabel, _palette[0], dimmed: !showPrimary),
+        if (!single)
+          _LegendItem(secondaryLabel, _palette[1], dimmed: !showSecondary),
       ],
+      onItemTap: (name) => toggleSeries(name, _seriesNames),
     );
-    final maxValue = (single ? trend.created : [...trend.created, ...trend.closed])
-        .fold<int>(1, math.max);
+    final visibleValues = <int>[
+      if (showPrimary) ...trend.created,
+      if (showSecondary) ...trend.closed,
+    ];
+    final maxValue = visibleValues.fold<int>(1, math.max);
     final labelStyle = DdtTheme.style(
       fontSize: DdtTypography.microSize,
       color: DdtTheme.textMuted(context),
@@ -1647,8 +1728,9 @@ class AnalyticsTrendChart extends StatelessWidget {
       maxLabels: 7,
       angled: trend.labels.length > 8,
     );
+    final visibleRods = (showPrimary ? 1 : 0) + (showSecondary ? 1 : 0);
 
-    if (isLine) {
+    if (widget.isLine) {
       final createdSpots = [
         for (var i = 0; i < trend.created.length; i++)
           FlSpot(i.toDouble(), trend.created[i].toDouble()),
@@ -1656,6 +1738,10 @@ class AnalyticsTrendChart extends StatelessWidget {
       final closedSpots = [
         for (var i = 0; i < trend.closed.length; i++)
           FlSpot(i.toDouble(), trend.closed[i].toDouble()),
+      ];
+      final lineLabels = [
+        if (showPrimary) primaryLabel,
+        if (showSecondary) secondaryLabel,
       ];
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1692,9 +1778,11 @@ class AnalyticsTrendChart extends StatelessWidget {
                         final lines = <String>[
                           for (final spot in sorted)
                             if (spot.x.toInt() >= 0 &&
-                                spot.x.toInt() < trend.labels.length)
+                                spot.x.toInt() < trend.labels.length &&
+                                spot.barIndex >= 0 &&
+                                spot.barIndex < lineLabels.length)
                               '${trend.labels[spot.x.toInt()]}\n'
-                                  '${single || spot.barIndex == 0 ? primaryLabel : secondarySeriesName}: '
+                                  '${lineLabels[spot.barIndex]}: '
                                   '${spot.y.toInt()}',
                         ];
                         if (lines.isEmpty) {
@@ -1710,21 +1798,22 @@ class AnalyticsTrendChart extends StatelessWidget {
                       },
                     ),
                     lineBarsData: [
-                      LineChartBarData(
-                        spots: createdSpots,
-                        isCurved: true,
-                        isStrokeCapRound: true,
-                        color: _palette[0],
-                        barWidth: 3,
-                        shadow: _lineShadow(_palette[0]),
-                        belowBarData: _lineArea(_palette[0]),
-                        dotData: _lineDots(
-                          context,
-                          _palette[0],
-                          show: trend.labels.length <= 24,
+                      if (showPrimary)
+                        LineChartBarData(
+                          spots: createdSpots,
+                          isCurved: true,
+                          isStrokeCapRound: true,
+                          color: _palette[0],
+                          barWidth: 3,
+                          shadow: _lineShadow(_palette[0]),
+                          belowBarData: _lineArea(_palette[0]),
+                          dotData: _lineDots(
+                            context,
+                            _palette[0],
+                            show: trend.labels.length <= 24,
+                          ),
                         ),
-                      ),
-                      if (!single)
+                      if (showSecondary)
                         LineChartBarData(
                           spots: closedSpots,
                           isCurved: true,
@@ -1763,7 +1852,7 @@ class AnalyticsTrendChart extends StatelessWidget {
                 final rodWidth = _flexibleRodWidth(
                   chartWidth: constraints.maxWidth,
                   groupCount: trend.labels.length,
-                  rodsPerGroup: single ? 1 : 2,
+                  rodsPerGroup: math.max(1, visibleRods),
                   minWidth: 10,
                   axisReserve: 32,
                   maxWidth: 28,
@@ -1799,9 +1888,16 @@ class AnalyticsTrendChart extends StatelessWidget {
                             return;
                           }
                           setHover(index);
-                          final kind = single || spot.touchedRodDataIndex == 0
+                          final rodLabels = [
+                            if (showPrimary) primaryLabel,
+                            if (showSecondary) secondaryLabel,
+                          ];
+                          final kind = rodLabels.isEmpty
                               ? primaryLabel
-                              : secondarySeriesName;
+                              : rodLabels[spot.touchedRodDataIndex.clamp(
+                                  0,
+                                  rodLabels.length - 1,
+                                )];
                           _syncChartTooltip(
                             tooltip: tooltip,
                             event: event,
@@ -1821,15 +1917,16 @@ class AnalyticsTrendChart extends StatelessWidget {
                           BarChartGroupData(
                             x: index,
                             barRods: [
-                              _chartRod(
-                                toY: trend.created[index].toDouble(),
-                                width: rodWidth,
-                                radius: _rodRadius,
-                                color: _palette[0],
-                                hot: hover == index,
-                                dimmed: hover != null && hover != index,
-                              ),
-                              if (!single)
+                              if (showPrimary)
+                                _chartRod(
+                                  toY: trend.created[index].toDouble(),
+                                  width: rodWidth,
+                                  radius: _rodRadius,
+                                  color: _palette[0],
+                                  hot: hover == index,
+                                  dimmed: hover != null && hover != index,
+                                ),
+                              if (showSecondary)
                                 _chartRod(
                                   toY: trend.closed[index].toDouble(),
                                   width: rodWidth,
@@ -2122,7 +2219,7 @@ class AnalyticsStackedStatusChart extends StatelessWidget {
   }
 }
 
-class AnalyticsDailyDetailChart extends StatelessWidget {
+class AnalyticsDailyDetailChart extends StatefulWidget {
   const AnalyticsDailyDetailChart({
     super.key,
     required this.buckets,
@@ -2133,22 +2230,48 @@ class AnalyticsDailyDetailChart extends StatelessWidget {
   final bool resolutionLine;
 
   @override
+  State<AnalyticsDailyDetailChart> createState() =>
+      _AnalyticsDailyDetailChartState();
+}
+
+class _AnalyticsDailyDetailChartState extends State<AnalyticsDailyDetailChart>
+    with _ToggleableSeries {
+  String get _lineLabel =>
+      widget.resolutionLine ? 'Ср. решение (ч)' : 'Ср. реакция (ч)';
+
+  List<String> get _seriesNames => ['Создано', 'Закрыто', _lineLabel];
+
+  @override
+  void didUpdateWidget(covariant AnalyticsDailyDetailChart oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    pruneHiddenSeries(_seriesNames);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final buckets = widget.buckets;
     if (buckets.isEmpty) return const AnalyticsEmptyChart();
 
-    final maxCount = buckets.fold<int>(
-      1,
-      (max, bucket) => math.max(max, math.max(bucket.created, bucket.closed)),
-    );
+    final showCreated = seriesVisible('Создано');
+    final showClosed = seriesVisible('Закрыто');
+    final showLine = seriesVisible(_lineLabel);
+    final visibleCounts = <int>[
+      if (showCreated)
+        for (final bucket in buckets) bucket.created,
+      if (showClosed)
+        for (final bucket in buckets) bucket.closed,
+    ];
+    final maxCount = visibleCounts.fold<int>(1, math.max);
     final maxReaction = buckets.fold<double>(
       1,
       (max, bucket) => math.max(
         max,
-        (resolutionLine ? bucket.avgResolutionHours : bucket.avgReactionHours) ??
+        (widget.resolutionLine
+                ? bucket.avgResolutionHours
+                : bucket.avgReactionHours) ??
             0,
       ),
     );
-    final lineLabel = resolutionLine ? 'Ср. решение (ч)' : 'Ср. реакция (ч)';
     final labelStyle = DdtTheme.style(
       fontSize: DdtTypography.microSize,
       color: DdtTheme.textMuted(context),
@@ -2185,10 +2308,11 @@ class AnalyticsDailyDetailChart extends StatelessWidget {
       children: [
         _ChartLegend(
           items: [
-            _LegendItem('Создано', _palette[0]),
-            _LegendItem('Закрыто', _palette[1]),
-            _LegendItem(lineLabel, reactionColor),
+            _LegendItem('Создано', _palette[0], dimmed: !showCreated),
+            _LegendItem('Закрыто', _palette[1], dimmed: !showClosed),
+            _LegendItem(_lineLabel, reactionColor, dimmed: !showLine),
           ],
+          onItemTap: (name) => toggleSeries(name, _seriesNames),
         ),
         SizedBox(height: 8.h),
         Expanded(
@@ -2198,50 +2322,59 @@ class AnalyticsDailyDetailChart extends StatelessWidget {
               builder: (tooltip) => Stack(
                 children: [
                   Positioned.fill(
-                    child: _bars(context, maxCount, titles, tooltip),
-                  ),
-                  Positioned.fill(
-                    child: IgnorePointer(
-                      child: LineChart(
-                        LineChartData(
-                          minX: -0.5,
-                          maxX: buckets.length - 0.5,
-                          minY: 0,
-                          maxY: maxReaction * 1.18,
-                          gridData: const FlGridData(show: false),
-                          borderData: FlBorderData(show: false),
-                          titlesData: hiddenTitles,
-                          lineTouchData: const LineTouchData(enabled: false),
-                          lineBarsData: [
-                            LineChartBarData(
-                              spots: [
-                                for (var i = 0; i < buckets.length; i++)
-                                  if ((resolutionLine
-                                          ? buckets[i].avgResolutionHours
-                                          : buckets[i].avgReactionHours) !=
-                                      null)
-                                    FlSpot(
-                                      i.toDouble(),
-                                      (resolutionLine
-                                          ? buckets[i].avgResolutionHours
-                                          : buckets[i].avgReactionHours)!,
-                                    ),
-                              ],
-                              isCurved: true,
-                              preventCurveOverShooting: true,
-                              isStrokeCapRound: true,
-                              color: reactionColor,
-                              barWidth: 2.8,
-                              shadow: _lineShadow(reactionColor),
-                              dotData: _lineDots(context, reactionColor),
-                            ),
-                          ],
-                        ),
-                        duration: _chartDuration,
-                        curve: _chartCurve,
-                      ),
+                    child: _bars(
+                      context,
+                      maxCount,
+                      titles,
+                      tooltip,
+                      showCreated: showCreated,
+                      showClosed: showClosed,
+                      showLine: showLine,
                     ),
                   ),
+                  if (showLine)
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: LineChart(
+                          LineChartData(
+                            minX: -0.5,
+                            maxX: buckets.length - 0.5,
+                            minY: 0,
+                            maxY: maxReaction * 1.18,
+                            gridData: const FlGridData(show: false),
+                            borderData: FlBorderData(show: false),
+                            titlesData: hiddenTitles,
+                            lineTouchData: const LineTouchData(enabled: false),
+                            lineBarsData: [
+                              LineChartBarData(
+                                spots: [
+                                  for (var i = 0; i < buckets.length; i++)
+                                    if ((widget.resolutionLine
+                                            ? buckets[i].avgResolutionHours
+                                            : buckets[i].avgReactionHours) !=
+                                        null)
+                                      FlSpot(
+                                        i.toDouble(),
+                                        (widget.resolutionLine
+                                            ? buckets[i].avgResolutionHours
+                                            : buckets[i].avgReactionHours)!,
+                                      ),
+                                ],
+                                isCurved: true,
+                                preventCurveOverShooting: true,
+                                isStrokeCapRound: true,
+                                color: reactionColor,
+                                barWidth: 2.8,
+                                shadow: _lineShadow(reactionColor),
+                                dotData: _lineDots(context, reactionColor),
+                              ),
+                            ],
+                          ),
+                          duration: _chartDuration,
+                          curve: _chartCurve,
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -2255,14 +2388,18 @@ class AnalyticsDailyDetailChart extends StatelessWidget {
     BuildContext context,
     int maxCount,
     FlTitlesData titles,
-    _ChartTooltipController tooltip,
-  ) {
+    _ChartTooltipController tooltip, {
+    required bool showCreated,
+    required bool showClosed,
+    required bool showLine,
+  }) {
+    final buckets = widget.buckets;
     return LayoutBuilder(
       builder: (context, constraints) {
         final rodWidth = _flexibleRodWidth(
           chartWidth: constraints.maxWidth,
           groupCount: buckets.length,
-          rodsPerGroup: 2,
+          rodsPerGroup: math.max(1, (showCreated ? 1 : 0) + (showClosed ? 1 : 0)),
           minWidth: 8,
           axisReserve: 32,
           maxWidth: 22,
@@ -2289,15 +2426,20 @@ class AnalyticsDailyDetailChart extends StatelessWidget {
                 }
                 setHover(index);
                 final bucket = buckets[index];
+                final lines = <String>[
+                  _shortDayLabel(bucket.day),
+                  if (showCreated) 'Создано: ${bucket.created}',
+                  if (showClosed) 'Закрыто: ${bucket.closed}',
+                  if (showLine)
+                    widget.resolutionLine
+                        ? 'Ср. решение: ${formatAnalyticsDuration(bucket.avgResolutionHours)}'
+                        : 'Ср. реакция: ${formatAnalyticsReaction(bucket.avgReactionHours)}',
+                ];
                 _syncChartTooltip(
                   tooltip: tooltip,
                   event: event,
                   visible: true,
-                  message:
-                      '${_shortDayLabel(bucket.day)}\n'
-                      'Создано: ${bucket.created}\n'
-                      'Закрыто: ${bucket.closed}\n'
-                      '${resolutionLine ? 'Ср. решение: ${formatAnalyticsDuration(bucket.avgResolutionHours)}' : 'Ср. реакция: ${formatAnalyticsReaction(bucket.avgReactionHours)}'}',
+                  message: lines.join('\n'),
                   chartLocal: spot.offset,
                 );
               },
@@ -2307,22 +2449,33 @@ class AnalyticsDailyDetailChart extends StatelessWidget {
                 BarChartGroupData(
                   x: index,
                   barRods: [
-                    _chartRod(
-                      toY: buckets[index].created.toDouble(),
-                      width: rodWidth,
-                      radius: _rodRadiusThin,
-                      color: _palette[0],
-                      hot: hover == index,
-                      dimmed: hover != null && hover != index,
-                    ),
-                    _chartRod(
-                      toY: buckets[index].closed.toDouble(),
-                      width: rodWidth,
-                      radius: _rodRadiusThin,
-                      color: _palette[1],
-                      hot: hover == index,
-                      dimmed: hover != null && hover != index,
-                    ),
+                    if (showCreated)
+                      _chartRod(
+                        toY: buckets[index].created.toDouble(),
+                        width: rodWidth,
+                        radius: _rodRadiusThin,
+                        color: _palette[0],
+                        hot: hover == index,
+                        dimmed: hover != null && hover != index,
+                      ),
+                    if (showClosed)
+                      _chartRod(
+                        toY: buckets[index].closed.toDouble(),
+                        width: rodWidth,
+                        radius: _rodRadiusThin,
+                        color: _palette[1],
+                        hot: hover == index,
+                        dimmed: hover != null && hover != index,
+                      ),
+                    if (!showCreated && !showClosed)
+                      _chartRod(
+                        toY: 0,
+                        width: rodWidth,
+                        radius: _rodRadiusThin,
+                        color: Colors.transparent,
+                        hot: hover == index,
+                        dimmed: hover != null && hover != index,
+                      ),
                   ],
                 ),
             ],
@@ -2471,18 +2624,28 @@ class AnalyticsSolvedChart extends StatelessWidget {
   }
 }
 
-class AnalyticsResolutionTrendChart extends StatelessWidget {
+class AnalyticsResolutionTrendChart extends StatefulWidget {
   const AnalyticsResolutionTrendChart({super.key, required this.buckets});
 
   final List<AnalyticsDailyBucket> buckets;
 
   @override
+  State<AnalyticsResolutionTrendChart> createState() =>
+      _AnalyticsResolutionTrendChartState();
+}
+
+class _AnalyticsResolutionTrendChartState
+    extends State<AnalyticsResolutionTrendChart> with _ToggleableSeries {
+  static const _seriesName = 'Ср. время решения';
+
+  @override
   Widget build(BuildContext context) {
-    final points = buckets
+    final points = widget.buckets
         .where((bucket) => bucket.avgResolutionHours != null)
         .toList();
     if (points.isEmpty) return const AnalyticsEmptyChart();
 
+    final showLine = seriesVisible(_seriesName);
     final maxValue = points.fold<double>(
       1,
       (max, bucket) => math.max(max, bucket.avgResolutionHours ?? 0),
@@ -2494,87 +2657,128 @@ class AnalyticsResolutionTrendChart extends StatelessWidget {
     );
     final lineColor = _palette[3];
 
-    return _ChartTooltipHost(
-      builder: (tooltip) => LineChart(
-        LineChartData(
-          minX: 0,
-          maxX: math.max(1, points.length - 1).toDouble(),
-          minY: 0,
-          maxY: maxValue * 1.18,
-          gridData: FlGridData(
-            drawVerticalLine: false,
-            getDrawingHorizontalLine: (value) =>
-                FlLine(color: gridColor, strokeWidth: 1),
-          ),
-          borderData: FlBorderData(show: false),
-          titlesData: _chartAxisTitles(
-            labels: [for (final bucket in points) _shortDayLabel(bucket.day)],
-            labelStyle: labelStyle,
-            maxLabels: 8,
-            angled: points.length > 10,
-          ),
-          lineTouchData: _responsiveLineTouch(
-            context,
-            onTouch: (event, response) {
-              final spots = response?.lineBarSpots;
-              if (spots == null || spots.isEmpty) {
-                tooltip.hide();
-                return;
-              }
-              final index = spots.first.x.toInt();
-              if (index < 0 || index >= points.length) {
-                tooltip.hide();
-                return;
-              }
-              final bucket = points[index];
-              _syncChartTooltip(
-                tooltip: tooltip,
-                event: event,
-                visible: true,
-                message:
-                    '${_shortDayLabel(bucket.day)}\n'
-                    'Ср. время решения: ${formatAnalyticsDuration(bucket.avgResolutionHours)}',
-              );
-            },
-          ),
-          lineBarsData: [
-            LineChartBarData(
-              spots: [
-                for (var index = 0; index < points.length; index++)
-                  FlSpot(
-                    index.toDouble(),
-                    points[index].avgResolutionHours ?? 0,
-                  ),
-              ],
-              isCurved: true,
-              preventCurveOverShooting: true,
-              isStrokeCapRound: true,
-              color: lineColor,
-              barWidth: 3,
-              shadow: _lineShadow(lineColor),
-              belowBarData: _lineArea(lineColor),
-              dotData: _lineDots(context, lineColor),
-            ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _ChartLegend(
+          items: [
+            _LegendItem(_seriesName, lineColor, dimmed: !showLine),
           ],
+          onItemTap: (name) => toggleSeries(name, const [_seriesName]),
         ),
-        duration: _chartDuration,
-        curve: _chartCurve,
-      ),
+        SizedBox(height: 8.h),
+        Expanded(
+          child: showLine
+              ? _ChartTooltipHost(
+                  builder: (tooltip) => LineChart(
+                    LineChartData(
+                      minX: 0,
+                      maxX: math.max(1, points.length - 1).toDouble(),
+                      minY: 0,
+                      maxY: maxValue * 1.18,
+                      gridData: FlGridData(
+                        drawVerticalLine: false,
+                        getDrawingHorizontalLine: (value) =>
+                            FlLine(color: gridColor, strokeWidth: 1),
+                      ),
+                      borderData: FlBorderData(show: false),
+                      titlesData: _chartAxisTitles(
+                        labels: [
+                          for (final bucket in points) _shortDayLabel(bucket.day),
+                        ],
+                        labelStyle: labelStyle,
+                        maxLabels: 8,
+                        angled: points.length > 10,
+                      ),
+                      lineTouchData: _responsiveLineTouch(
+                        context,
+                        onTouch: (event, response) {
+                          final spots = response?.lineBarSpots;
+                          if (spots == null || spots.isEmpty) {
+                            tooltip.hide();
+                            return;
+                          }
+                          final index = spots.first.x.toInt();
+                          if (index < 0 || index >= points.length) {
+                            tooltip.hide();
+                            return;
+                          }
+                          final bucket = points[index];
+                          _syncChartTooltip(
+                            tooltip: tooltip,
+                            event: event,
+                            visible: true,
+                            message:
+                                '${_shortDayLabel(bucket.day)}\n'
+                                'Ср. время решения: ${formatAnalyticsDuration(bucket.avgResolutionHours)}',
+                          );
+                        },
+                      ),
+                      lineBarsData: [
+                        LineChartBarData(
+                          spots: [
+                            for (var index = 0; index < points.length; index++)
+                              FlSpot(
+                                index.toDouble(),
+                                points[index].avgResolutionHours ?? 0,
+                              ),
+                          ],
+                          isCurved: true,
+                          preventCurveOverShooting: true,
+                          isStrokeCapRound: true,
+                          color: lineColor,
+                          barWidth: 3,
+                          shadow: _lineShadow(lineColor),
+                          belowBarData: _lineArea(lineColor),
+                          dotData: _lineDots(context, lineColor),
+                        ),
+                      ],
+                    ),
+                    duration: _chartDuration,
+                    curve: _chartCurve,
+                  ),
+                )
+              : const AnalyticsEmptyChart(),
+        ),
+      ],
     );
   }
 }
 
-class AnalyticsExecutorTrendChart extends StatelessWidget {
+class AnalyticsExecutorTrendChart extends StatefulWidget {
   const AnalyticsExecutorTrendChart({super.key, required this.trend});
 
   final AnalyticsExecutorTrend trend;
 
   @override
+  State<AnalyticsExecutorTrendChart> createState() =>
+      _AnalyticsExecutorTrendChartState();
+}
+
+class _AnalyticsExecutorTrendChartState
+    extends State<AnalyticsExecutorTrendChart> with _ToggleableSeries {
+  List<String> get _seriesNames => [
+    for (final series in widget.trend.series) series.name,
+  ];
+
+  @override
+  void didUpdateWidget(covariant AnalyticsExecutorTrendChart oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    pruneHiddenSeries(_seriesNames);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final trend = widget.trend;
     if (trend.isEmpty) return const AnalyticsEmptyChart();
 
-    final maxValue = trend.series.fold<int>(1, (max, series) {
-      final peak = series.values.fold<int>(0, math.max);
+    final visibleSeries = [
+      for (var index = 0; index < trend.series.length; index++)
+        if (seriesVisible(trend.series[index].name))
+          (index, trend.series[index]),
+    ];
+    final maxValue = visibleSeries.fold<int>(1, (max, item) {
+      final peak = item.$2.values.fold<int>(0, math.max);
       return math.max(max, peak);
     });
     final gridColor = DdtTheme.textMuted(context).withValues(alpha: 0.18);
@@ -2592,8 +2796,10 @@ class AnalyticsExecutorTrendChart extends StatelessWidget {
               _LegendItem(
                 trend.series[index].name,
                 analyticsSeriesColor(index),
+                dimmed: !seriesVisible(trend.series[index].name),
               ),
           ],
+          onItemTap: (name) => toggleSeries(name, _seriesNames),
         ),
         SizedBox(height: 8.h),
         Expanded(
@@ -2631,9 +2837,9 @@ class AnalyticsExecutorTrendChart extends StatelessWidget {
                     }
                     final lines = <String>[
                       trend.labels[index],
-                      for (final series in trend.series)
-                        if (index < series.values.length)
-                          '${series.name}: ${series.values[index]}',
+                      for (final item in visibleSeries)
+                        if (index < item.$2.values.length)
+                          '${item.$2.name}: ${item.$2.values[index]}',
                     ];
                     _syncChartTooltip(
                       tooltip: tooltip,
@@ -2644,21 +2850,21 @@ class AnalyticsExecutorTrendChart extends StatelessWidget {
                   },
                 ),
                 lineBarsData: [
-                  for (var index = 0; index < trend.series.length; index++)
+                  for (final item in visibleSeries)
                     LineChartBarData(
                       spots: [
-                        for (var i = 0; i < trend.series[index].values.length; i++)
+                        for (var i = 0; i < item.$2.values.length; i++)
                           FlSpot(
                             i.toDouble(),
-                            trend.series[index].values[i].toDouble(),
+                            item.$2.values[i].toDouble(),
                           ),
                       ],
                       isCurved: true,
                       preventCurveOverShooting: true,
                       isStrokeCapRound: true,
-                      color: analyticsSeriesColor(index),
+                      color: analyticsSeriesColor(item.$1),
                       barWidth: 2.6,
-                      shadow: _lineShadow(analyticsSeriesColor(index)),
+                      shadow: _lineShadow(analyticsSeriesColor(item.$1)),
                       dotData: const FlDotData(show: false),
                     ),
                 ],
@@ -2774,15 +2980,17 @@ class _ShareBarRowState extends State<_ShareBarRow> {
 }
 
 class _LegendItem {
-  const _LegendItem(this.label, this.color);
+  const _LegendItem(this.label, this.color, {this.dimmed = false});
   final String label;
   final Color color;
+  final bool dimmed;
 }
 
 class _ChartLegend extends StatelessWidget {
-  const _ChartLegend({required this.items});
+  const _ChartLegend({required this.items, this.onItemTap});
 
   final List<_LegendItem> items;
+  final ValueChanged<String>? onItemTap;
 
   @override
   Widget build(BuildContext context) {
@@ -2791,26 +2999,41 @@ class _ChartLegend extends StatelessWidget {
       runSpacing: 6.h,
       children: [
         for (final item in items)
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 10.w,
-                height: 10.w,
-                decoration: BoxDecoration(
-                  color: item.color,
-                  borderRadius: BorderRadius.circular(3.r),
+          MouseRegion(
+            cursor: onItemTap == null
+                ? MouseCursor.defer
+                : SystemMouseCursors.click,
+            child: GestureDetector(
+              onTap: onItemTap == null ? null : () => onItemTap!(item.label),
+              child: Opacity(
+                opacity: item.dimmed ? 0.38 : 1,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 10.w,
+                      height: 10.w,
+                      decoration: BoxDecoration(
+                        color: item.color,
+                        borderRadius: BorderRadius.circular(3.r),
+                      ),
+                    ),
+                    SizedBox(width: 6.w),
+                    Text(
+                      item.label,
+                      style: DdtTheme.style(
+                        fontSize: DdtTypography.microSize,
+                        color: DdtTheme.textMuted(context),
+                      ).copyWith(
+                        decoration: item.dimmed
+                            ? TextDecoration.lineThrough
+                            : TextDecoration.none,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              SizedBox(width: 6.w),
-              Text(
-                item.label,
-                style: DdtTheme.style(
-                  fontSize: DdtTypography.microSize,
-                  color: DdtTheme.textMuted(context),
-                ),
-              ),
-            ],
+            ),
           ),
       ],
     );

@@ -9,7 +9,111 @@ from typing import Any
 import requests
 
 from app.config import settings
-from app.services.krr_records import dtw_attributes
+
+# Dataset 28107 attributes. DTW wants them separated by a comma and a space.
+_DTW_ATTRIBUTE_KEYS = (
+    "id_unique",
+    "name_work_version",
+    "id_work",
+    "id",
+    "object_id",
+    "name",
+    "type_object",
+    "type_object_code",
+    "category_object_id",
+    "category_object_name",
+    "subcategory_object_id",
+    "subcategory_object_name",
+    "adm_district",
+    "district",
+    "address",
+    "work_date",
+    "stage",
+    "link",
+    "dk",
+    "category_object",
+    "plan_start_date_epoch",
+    "plan_end_date_epoch",
+    "fact_start_date_epoch",
+    "fact_end_date_epoch",
+    "work_year_epoch",
+    "pir_plan_start_date_epoch",
+    "pir_plan_end_date_epoch",
+    "pir_fact_start_date_epoch",
+    "pir_fact_end_date_epoch",
+    "smr_plan_start_date_epoch",
+    "smr_plan_end_date_epoch",
+    "smr_fact_start_date_epoch",
+    "smr_fact_end_date_epoch",
+    "fact_start_date",
+    "fact_end_date",
+    "plan_start_date",
+    "plan_end_date",
+    "square_formatted",
+    "kind_group_id",
+    "stage_id",
+    "square",
+    "work_date_id",
+    "work_date_id1",
+    "work_year",
+    "load_status",
+    "pir_date_plan_beg",
+    "smr_date_plan_beg",
+    "pir_date_plan_end",
+    "smr_date_plan_end",
+    "pir_date_fact_beg",
+    "pir_date_fact_end",
+    "smr_date_fact_beg",
+    "smr_date_fact_end",
+    "category_event",
+    "id_category_event",
+    "customer_pir",
+    "customer_smr",
+    "id_customer_pir",
+    "id_customer_smr",
+    "id_version_ogh",
+    "id_ogh",
+    "activation_status",
+    "program",
+    "program_id",
+    "address_bti",
+    "version",
+    "date_archive",
+    "date_change",
+    "date_creation",
+    "inn_contractor",
+    "contractor",
+    "footing",
+    "reason_cansel",
+    "nature_of_the_work_smr",
+    "type_sys",
+    "type_sys_id",
+    "status_id",
+    "finance",
+    "departmental_oiv_id",
+    "departmental_oiv_class",
+    "departmental_oiv_class_name",
+    "status_id_name",
+    "customer",
+    "balance_holder",
+    "departmental_oiv",
+    "geometry_valid",
+    "geometry_invalid_reason",
+    "okrug_id",
+    "raion_id",
+    "cpgz_names",
+    "created_date_work",
+    "changed_data_work",
+    "created_date_version",
+    "changed_date_version",
+    "13048_id_unique",
+    "13049_id_unique",
+)
+
+
+def dtw_attributes() -> str:
+    """DTW wants attributes separated by a comma and a space, unencoded."""
+    return ", ".join(_DTW_ATTRIBUTE_KEYS)
 
 logger = logging.getLogger(__name__)
 
@@ -23,7 +127,7 @@ class DtwError(RuntimeError):
 class DtwNotConfiguredError(DtwError):
     def __init__(self) -> None:
         super().__init__(
-            "Укажите DTW_LOGIN и DTW_PASSWORD для загрузки набора КРР.",
+            "Укажите DTW_LOGIN и DTW_PASSWORD для подключения к DTW.",
             status_code=503,
         )
 
@@ -43,7 +147,7 @@ class DtwClient:
         timeout = max(5.0, settings.dtw_timeout_seconds)
         self._timeout = (15.0, timeout)
         self._session = requests.Session()
-        self._session.headers["User-Agent"] = "DDT-KRR-Sync/1.0"
+        self._session.headers["User-Agent"] = "DDT-DTW/1.0"
         self._token = ""
         self._token_deadline = 0.0
 

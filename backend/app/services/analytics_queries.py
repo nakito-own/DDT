@@ -170,9 +170,18 @@ def apply_exclude_weekends(ticket: dict, now: datetime) -> dict:
     return updated
 
 
-def count_by(tickets: list[dict], key: str, *, limit: int | None = None) -> list[dict]:
+def count_by(
+    tickets: list[dict],
+    key: str,
+    *,
+    limit: int | None = None,
+    reverse: bool = True,
+) -> list[dict]:
     counts = Counter(str(ticket.get(key) or EMPTY_LABEL) for ticket in tickets)
-    ordered = sorted(counts.items(), key=lambda item: -item[1])
+    ordered = sorted(
+        counts.items(),
+        key=lambda item: ((-item[1] if reverse else item[1]), item[0]),
+    )
     if limit is not None:
         ordered = ordered[:limit]
     return [{"label": label, "value": value} for label, value in ordered]
@@ -281,6 +290,46 @@ def build_trend(
         "labels": [_format_period_label(key, group_by) for key in keys],
         "created": [buckets[key]["created"] if key in buckets else 0 for key in keys],
         "closed": [buckets[key]["closed"] if key in buckets else 0 for key in keys],
+    }
+
+
+def build_created_trend_by(
+    tickets: list[dict],
+    key: str,
+    group_by: str,
+    *,
+    exclude_weekends: bool = False,
+) -> dict:
+    skip_weekends = exclude_weekends and group_by == "day"
+    series_counts: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
+    totals: Counter[str] = Counter()
+    period_keys: set[str] = set()
+    for ticket in tickets:
+        created_key = _period_key(ticket.get("created_at"), group_by)
+        if not created_key or (skip_weekends and _is_weekend_day(created_key)):
+            continue
+        name = str(ticket.get(key) or EMPTY_LABEL)
+        series_counts[name][created_key] += 1
+        totals[name] += 1
+        period_keys.add(created_key)
+
+    if not period_keys:
+        return {"labels": [], "series": []}
+    keys = _enumerate_periods(
+        min(period_keys),
+        max(period_keys),
+        group_by,
+        exclude_weekends=skip_weekends,
+    )
+    return {
+        "labels": [_format_period_label(item, group_by) for item in keys],
+        "series": [
+            {
+                "name": name,
+                "values": [series_counts[name][item] for item in keys],
+            }
+            for name, _count in totals.most_common()
+        ],
     }
 
 
@@ -530,6 +579,8 @@ def _table_row(
         "type": ticket.get("type"),
         "block": ticket.get("block"),
         "problem_category": ticket.get("problem_category"),
+        "system_block": ticket.get("system_block"),
+        "marking_category": ticket.get("marking_category"),
         "subject": ticket.get("subject"),
         "member": ticket.get("member"),
         "requested_by": ticket.get("requested_by"),
@@ -619,6 +670,19 @@ def query_dashboard(
         charts["agile_column"] = count_by(filtered, "agile_column")
         charts["itsm_category"] = count_by(filtered, "itsm_category")
         charts["executor"] = count_by(filtered, "member")
+        charts["system_block"] = count_by(filtered, "system_block")
+        charts["marking_category"] = count_by(
+            filtered, "marking_category", reverse=False
+        )
+        charts["block_trend"] = {
+            group_by: build_created_trend_by(
+                filtered,
+                "system_block",
+                group_by,
+                exclude_weekends=spec.exclude_weekends,
+            )
+            for group_by in TREND_GROUPINGS
+        }
         summary = {
             "category": aggregate_groups(
                 filtered, "problem_category", with_error_side=False
@@ -635,8 +699,17 @@ def query_dashboard(
             "organization": aggregate_groups(
                 filtered, "organization", with_error_side=False
             ),
+            "system_block": aggregate_groups(
+                filtered, "system_block", with_error_side=False
+            ),
+            "marking_category": aggregate_groups(
+                filtered, "marking_category", with_error_side=False
+            ),
             "cross_matrix": build_cross_matrix(
                 filtered, "problem_category", "itsm_category"
+            ),
+            "block_category_matrix": build_cross_matrix(
+                filtered, "system_block", "marking_category"
             ),
         }
 

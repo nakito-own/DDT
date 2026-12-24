@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -8,6 +9,7 @@ import '../models/contact.dart';
 import '../models/mail_inbox_options.dart';
 import '../models/mail_message.dart';
 import 'api_client.dart';
+import 'owa_contacts_parse.dart';
 import 'owa_extension_bridge.dart';
 
 const owaTimeZoneId = 'Belarus Standard Time';
@@ -1287,38 +1289,238 @@ class OwaClient {
     int limit = 100,
     String search = '',
   }) async {
-    final json = await _call('FindItem', {
-      '__type': 'FindItemJsonRequest:#Exchange',
+    final result = await findPeople(
+      directory: const ContactDirectory(
+        id: 'contacts',
+        name: 'Контакты',
+        kind: ContactDirectoryKind.folder,
+        group: ContactDirectoryGroup.personal,
+      ),
+      query: search,
+      limit: limit,
+      distinguishedFolder: 'contacts',
+    );
+    return result.people;
+  }
+
+  Future<List<ContactDirectory>> fetchContactDirectories() async {
+    await _ensureContactsBridge();
+    final filters = directoriesFromPeopleFilters(
+      await _invokeContactsJson('GetPeopleFilters', const {}),
+    );
+    var lists = const <ContactDirectory>[];
+    try {
+      lists = directoriesFromPersonalLists(
+        await _invokeContactsJson('GetPersonalListsMapping', {
+          'request': {'__type': 'GetPersonalListsMappingRequest:#Exchange'},
+        }),
+      );
+    } catch (_) {
+      lists = const [];
+    }
+    return [...filters, ...lists];
+  }
+
+  Future<ContactFindResult> findPeople({
+    required ContactDirectory directory,
+    String query = '',
+    int offset = 0,
+    int limit = 50,
+    String? distinguishedFolder,
+  }) async {
+    await _ensureContactsBridge();
+    final needle = query.trim();
+    final json = await _callContacts('FindPeople', {
+      '__type': 'FindPeopleJsonRequest:#Exchange',
       'Header': owaHeader(),
       'Body': {
-        '__type': 'FindItemRequest:#Exchange',
-        'ItemShape': {
-          '__type': 'ItemResponseShape:#Exchange',
-          'BaseShape': 'Default',
+        '__type': 'FindPeopleRequest:#Exchange',
+        'IndexedPageItemView': _page(offset, limit),
+        'QueryString': needle.isEmpty ? null : needle,
+        'ParentFolderId': {
+          '__type': 'TargetFolderId:#Exchange',
+          'BaseFolderId': _peopleFolderId(
+            directory,
+            distinguishedFolder: distinguishedFolder,
+          ),
         },
-        'ParentFolderIds': [_distinguishedFolder('contacts')],
-        'Traversal': 'Shallow',
-        'Paging': _page(0, limit),
-        'ViewFilter': 'All',
+        'PersonaShape': {
+          '__type': 'PersonaResponseShape:#Exchange',
+          'BaseShape': 'Default',
+          'AdditionalProperties': [
+            for (final field in _peopleShapeFields(
+              directory: directory,
+              search: needle.isNotEmpty,
+            ))
+              {'__type': 'PropertyUri:#Exchange', 'FieldURI': field},
+          ],
+        },
+        if (needle.isEmpty && directory.kind == ContactDirectoryKind.folder)
+          'SortOrder': [_sortOrder('PersonaDisplayNameFirstLast', 'Ascending')],
+        'ShouldResolveOneOffEmailAddress': false,
+        'SearchPeopleSuggestionIndex': false,
+        if (needle.isNotEmpty)
+          'Context': [
+            {
+              '__type': 'ContextProperty:#Exchange',
+              'Key': 'AppName',
+              'Value': 'OWA',
+            },
+            {
+              '__type': 'ContextProperty:#Exchange',
+              'Key': 'AppScenario',
+              'Value': '',
+            },
+            {
+              '__type': 'ContextProperty:#Exchange',
+              'Key': 'ClientSessionId',
+              'Value': '',
+            },
+          ],
       },
     });
-    final needle = search.trim().toLowerCase();
-    final contacts = <Contact>[];
-    for (final item in findItemResults(json)) {
-      final contact = contactFromOwaItem(item);
-      if (contact.id.isEmpty) continue;
-      if (needle.isNotEmpty) {
-        final haystack = [
-          contact.displayName,
-          ...contact.emails,
-          ...contact.phones,
-        ].join(' ').toLowerCase();
-        if (!haystack.contains(needle)) continue;
-      }
-      contacts.add(contact);
-      if (contacts.length >= limit) break;
+    return contactsFromFindPeople(json, offset: offset);
+  }
+
+  Future<Contact> fetchPersona(String personaId) async {
+    await _ensureContactsBridge();
+    final json = await _callContacts('GetPersona', {
+      '__type': 'GetPersonaJsonRequest:#Exchange',
+      'Header': owaHeader(),
+      'Body': {
+        '__type': 'GetPersonaRequest:#Exchange',
+        'PersonaId': {'__type': 'ItemId:#Exchange', 'Id': personaId},
+      },
+    });
+    return contactFromGetPersona(json);
+  }
+
+  Future<ContactOrganization> fetchOrganizationHierarchy({
+    required String email,
+    String? galObjectGuid,
+  }) async {
+    await _ensureContactsBridge();
+    final json = await _invokeContactsJson(
+      'GetOrganizationHierarchyForPersona',
+      {
+        'getOrganizationHierarchyForPersonaRequest': {
+          '__type': 'GetOrganizationHierarchyForPersonaRequest:#Exchange',
+          'EmailAddress': {
+            '__type': 'EmailAddress:#Exchange',
+            'EmailAddress': email,
+          },
+          if (galObjectGuid != null && galObjectGuid.isNotEmpty)
+            'GalObjectGuid': galObjectGuid,
+        },
+      },
+    );
+    return organizationFromOwa(json);
+  }
+
+  Future<List<String>> fetchPersonaNotes(String personaId) async {
+    await _ensureContactsBridge();
+    final json = await _invokeContactsJson('GetNotesForPersona', {
+      'getNotesForPersonaRequest': {
+        '__type': 'GetNotesForPersonaRequest:#Exchange',
+        'EmailAddress': null,
+        'PersonaId': personaId,
+        'MaxBytesToFetch': 512000,
+      },
+    });
+    return notesFromPersona(json);
+  }
+
+  Future<Uint8List?> fetchPersonaPhoto({
+    required String personId,
+    String? email,
+    String? adObjectId,
+    String size = 'HR96x96',
+  }) async {
+    await _ensureContactsBridge();
+    if (owaExtensionBridge.isSupported &&
+        await owaExtensionBridge.isAvailable()) {
+      return owaExtensionBridge.fetchPersonaPhoto(
+        email: email ?? '',
+        personId: personId,
+        adObjectId: adObjectId,
+        size: size,
+      );
     }
-    return contacts;
+    return null;
+  }
+
+  /// FieldURI sets copied from the OWA People HAR.
+  /// Address lists reject folder-only properties and SortOrder with
+  /// «Недопустимая спецификация фигуры».
+  List<String> _peopleShapeFields({
+    required ContactDirectory directory,
+    required bool search,
+  }) {
+    if (search) return const ['PersonaAttributions'];
+    if (directory.kind == ContactDirectoryKind.addressList ||
+        directory.kind == ContactDirectoryKind.directory) {
+      return const [
+        'PersonaAttributions',
+        'PersonaTitle',
+        'PersonaOfficeLocations',
+      ];
+    }
+    return const [
+      'PersonaAttributions',
+      'PersonaDisplayNameFirstLastHeader',
+      'PersonaGeneration',
+      'PersonaDisplayNamePrefix',
+      'PersonaAlias',
+      'PersonaRelevanceScore',
+    ];
+  }
+
+  Map<String, dynamic> _peopleFolderId(
+    ContactDirectory directory, {
+    String? distinguishedFolder,
+  }) {
+    if (distinguishedFolder != null && distinguishedFolder.isNotEmpty) {
+      return _distinguishedFolder(distinguishedFolder);
+    }
+    return switch (directory.kind) {
+      ContactDirectoryKind.addressList => {
+        '__type': 'AddressListId:#Exchange',
+        'Id': directory.id,
+      },
+      ContactDirectoryKind.directory => _distinguishedFolder('directory'),
+      ContactDirectoryKind.folder => _folderId(directory.id),
+    };
+  }
+
+  Future<void> _ensureContactsBridge() async {
+    if (!owaExtensionBridge.isSupported) return;
+    if (await owaExtensionBridge.isAvailable()) return;
+    throw Exception(
+      'Для раздела «Контакты» нужен OWA Bridge. Установите расширение и войдите снова.',
+    );
+  }
+
+  Future<Map<String, dynamic>> _callContacts(
+    String action,
+    Map<String, dynamic> body,
+  ) async {
+    final decoded = await _invokeContactsJson(action, body);
+    if (decoded is! Map) {
+      throw Exception('Неожиданный ответ OWA');
+    }
+    final json = decoded is Map<String, dynamic>
+        ? decoded
+        : decoded.map((key, value) => MapEntry('$key', value));
+    ensureOwaSuccess(json);
+    return json;
+  }
+
+  Future<dynamic> _invokeContactsJson(
+    String action,
+    Map<String, dynamic> body,
+  ) async {
+    await _ensureContactsBridge();
+    return _invokeJson(action, body);
   }
 
   Future<String> _ownCalendarFolderId() async {
@@ -1364,9 +1566,18 @@ class OwaClient {
     String action,
     Map<String, dynamic> body,
   ) async {
+    final decoded = await _invokeJson(action, body);
+    if (decoded is Map<String, dynamic>) return decoded;
+    if (decoded is Map) {
+      return decoded.map((key, value) => MapEntry('$key', value));
+    }
+    throw Exception('Неожиданный ответ OWA');
+  }
+
+  Future<dynamic> _invokeJson(String action, Map<String, dynamic> body) async {
     if (owaExtensionBridge.isSupported &&
         await owaExtensionBridge.isAvailable()) {
-      return owaExtensionBridge.callService(action: action, body: body);
+      return owaExtensionBridge.callServiceJson(action: action, body: body);
     }
 
     final response = await _client.post(
@@ -1377,16 +1588,11 @@ class OwaClient {
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw Exception(_readError(response) ?? 'Ошибка запроса к OWA');
     }
-    final dynamic decoded;
     try {
-      decoded = jsonDecode(response.body);
+      return jsonDecode(response.body);
     } catch (_) {
       throw Exception('OWA вернул не JSON');
     }
-    if (decoded is! Map<String, dynamic>) {
-      throw Exception('Неожиданный ответ OWA');
-    }
-    return decoded;
   }
 }
 
@@ -1942,6 +2148,7 @@ class AvailabilityParse {
 }
 
 Contact contactFromOwaItem(Map<String, dynamic> item) {
+  if (item['PersonaId'] != null) return contactFromPersona(item);
   return Contact(
     id: itemIdOf(item) ?? asMap(item['PersonaId'])?['Id'] as String? ?? '',
     displayName: item['DisplayName'] as String? ?? 'Без имени',

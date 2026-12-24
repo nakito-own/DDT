@@ -46,6 +46,16 @@ void main() {
     expect(draft.body, isEmpty);
   });
 
+  test('contact draft addresses the selected mailbox', () {
+    final draft = MailComposeDraft.toRecipient(
+      email: 'SamsonovMV1@it.mos.ru',
+      displayName: 'Самсонов Максим Владимирович',
+    );
+    expect(draft.to, hasLength(1));
+    expect(draft.to.single.email, 'SamsonovMV1@it.mos.ru');
+    expect(draft.to.single.displayName, 'Самсонов Максим Владимирович');
+  });
+
   test('create attachment response keeps the parent change key', () {
     final identity = createdMailIdentity({
       'Body': {

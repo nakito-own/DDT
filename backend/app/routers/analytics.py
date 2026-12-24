@@ -1,13 +1,18 @@
 import asyncio
 
+from urllib.parse import quote
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import Response
 
 from app.dependencies import get_current_session
 from app.schemas.analytics import (
     AnalyticsApplicationsResponse,
+    AnalyticsPresentationRequest,
     AnalyticsQueryRequest,
     AnalyticsQueryResponse,
 )
+from app.services.analytics_pptx import build_analytics_pptx
 from app.services.analytics_queries import AnalyticsFilterSpec
 from app.services.analytics_service import (
     AnalyticsNotConfiguredError,
@@ -40,6 +45,27 @@ def _map_errors(exc: Exception) -> HTTPException:
             detail=str(exc) if str(exc) else "Сервис аналитики занят. Повторите запрос.",
         )
     raise exc
+
+
+@router.post("/presentation")
+async def export_presentation(
+    body: AnalyticsPresentationRequest,
+    _context: SessionContext = Depends(get_current_session),
+):
+    payload = build_analytics_pptx(body)
+    filename = f"{body.title}.pptx"
+    encoded = quote(filename)
+    return Response(
+        content=payload,
+        media_type=(
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+        ),
+        headers={
+            "Content-Disposition": (
+                f"attachment; filename=\"analytics.pptx\"; filename*=UTF-8''{encoded}"
+            )
+        },
+    )
 
 
 @router.post("/query", response_model=AnalyticsQueryResponse)
@@ -78,7 +104,7 @@ async def query_dashboard(
 @router.get("/applications", response_model=AnalyticsApplicationsResponse)
 async def get_applications(
     refresh: bool = Query(default=False),
-    source: str = Query(default="stp", pattern="^(stp|stp_itsm)$"),
+    source: str = Query(default="stp_itsm", pattern="^stp_itsm$"),
     _context: SessionContext = Depends(get_current_session),
 ):
     try:
