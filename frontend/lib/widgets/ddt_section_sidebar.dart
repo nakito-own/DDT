@@ -190,10 +190,20 @@ class DdtSectionSidebarPane extends StatefulWidget {
     super.key,
     required this.pinned,
     required this.children,
+    this.extraTopFade = 0,
+    this.listTopGap,
   });
 
   final Widget pinned;
   final List<Widget> children;
+
+  /// Extra fade below the pinned block. Contacts uses this to push the
+  /// top gradient lower and make it stronger.
+  final double extraTopFade;
+
+  /// When set, the list starts this far below the pinned block instead of
+  /// after the full top fade.
+  final double? listTopGap;
 
   @override
   State<DdtSectionSidebarPane> createState() => _DdtSectionSidebarPaneState();
@@ -229,10 +239,15 @@ class _DdtSectionSidebarPaneState extends State<DdtSectionSidebarPane> {
   Widget build(BuildContext context) {
     final pinnedTop = DdtSectionSidebar.contentTopInset;
     final below = DdtSectionSidebar.afterTitleGap;
-    final topFade = _pinnedHeight <= 0
-        ? pinnedTop + below
-        : pinnedTop + _pinnedHeight + below;
+    final topFade =
+        (_pinnedHeight <= 0
+            ? pinnedTop + below
+            : pinnedTop + _pinnedHeight + below) +
+        widget.extraTopFade;
     final bottomFade = kDdtScrollEdgeFadeHeightCompact.h;
+    final listTop = widget.listTopGap == null
+        ? topFade
+        : pinnedTop + _pinnedHeight + widget.listTopGap!;
 
     return DdtSectionSidebarScroll(
       child: LayoutBuilder(
@@ -250,7 +265,7 @@ class _DdtSectionSidebarPaneState extends State<DdtSectionSidebarPane> {
                     controller: _scroll,
                     clipBehavior: Clip.hardEdge,
                     padding: DdtSectionSidebar.scrollContentPadding(
-                      top: topFade,
+                      top: listTop,
                       bottom: bottomFade + 12.h,
                     ),
                     children: widget.children,
@@ -337,7 +352,9 @@ class _SidebarScrollBehavior extends MaterialScrollBehavior {
       case TargetPlatform.windows:
         return ScrollbarTheme(
           data: ScrollbarThemeData(
-            thickness: const WidgetStatePropertyAll(DdtTheme.scrollbarThickness),
+            thickness: const WidgetStatePropertyAll(
+              DdtTheme.scrollbarThickness,
+            ),
             crossAxisMargin: DdtSectionSidebar.scrollbarEdgeInset,
             radius: const Radius.circular(8),
             mainAxisMargin: DdtTheme.scrollbarMainAxisMargin,

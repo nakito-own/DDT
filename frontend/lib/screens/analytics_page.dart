@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:bolt_ui_kit/bolt_kit.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -10,11 +12,13 @@ import '../theme/ddt_icons.dart';
 import '../blocs/analytics/analytics_bloc.dart';
 import '../models/analytics_dashboard.dart';
 import '../models/analytics_filters.dart';
+import '../services/analytics_api.dart';
+import '../services/attachment_download.dart';
+import '../utils/ddt_toast.dart';
 import '../theme/ddt_theme.dart';
 import '../theme/ddt_typography.dart';
 import '../utils/analytics_formatters.dart';
 import '../widgets/analytics_charts.dart';
-import '../widgets/krr_analytics_dashboard.dart';
 import '../widgets/analytics_filters_panel.dart';
 import '../widgets/ddt_adaptive.dart';
 import '../widgets/analytics_tables.dart';
@@ -47,9 +51,6 @@ enum AnalyticsSection {
   }
 
   static List<AnalyticsSection> forDashboard(AnalyticsDashboardKind kind) {
-    if (kind == AnalyticsDashboardKind.krrWorks) {
-      return [overview, quality, table];
-    }
     if (kind.isTaskDashboard) {
       return [overview, table];
     }
@@ -85,7 +86,7 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
     );
     final storedSpaceId = _readStoredInt(_dashboardSpaceIdStorageKey);
     final storedOwnerId = _readStoredInt(_dashboardOwnerIdStorageKey);
-    if (kind != AnalyticsDashboardKind.stp ||
+    if (kind != AnalyticsDashboardKind.stpItsm ||
         storedKind != null ||
         storedSpaceId != null ||
         storedOwnerId != null) {
@@ -140,9 +141,7 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
       },
       child: BlocBuilder<AnalyticsBloc, AnalyticsState>(
       builder: (context, state) {
-        final loaded = state.dashboardKind == AnalyticsDashboardKind.krrWorks
-            ? state.krrDashboard != null
-            : state.dashboard != null;
+        final loaded = state.dashboard != null;
         if (state.dashboardKind.loadsFromGoogleSheets &&
             state.isRefreshing) {
           return DashboardLoadVeil(
@@ -162,56 +161,6 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
               onValueToggled: (_, _) {},
               onFiltersCleared: () {},
               onTableMore: () {},
-            ),
-          );
-        }
-        if (state.dashboardKind == AnalyticsDashboardKind.krrWorks) {
-          final krr = state.krrDashboard;
-          return KrrSyncSurface(
-            hasData: krr != null,
-            checking: state.isLoading && krr == null,
-            message:
-                state.errorMessage ??
-                'Снимок за сегодня ещё не загружен. Запустите синхронизацию КРР.',
-            onCompleted: () => bloc.add(const AnalyticsLoadRequested()),
-            skeleton: KrrAnalyticsView(
-              skeleton: true,
-              filters: state.filters,
-              section: _section,
-              isRefreshing: false,
-              onSectionChanged: _selectSection,
-              onRefresh: () {},
-              onDateColumnChanged: (_) {},
-              onPeriodChanged: (_, _) {},
-              onExcludeWeekendsChanged: (_) {},
-              onValueToggled: (_, _) {},
-              onQueryChanged: (_, _) {},
-              onFiltersCleared: () {},
-              onTableMore: () {},
-            ),
-            dashboardBuilder: (resync) => KrrAnalyticsView(
-              dashboard: krr,
-              filters: state.filters,
-              section: _section,
-              isRefreshing: state.isRefreshing,
-              errorMessage: state.errorMessage,
-              onSectionChanged: _selectSection,
-              onRefresh: () => bloc.add(const AnalyticsRefreshRequested()),
-              onResync: resync,
-              onDateColumnChanged: (key) =>
-                  bloc.add(AnalyticsDateColumnChanged(key)),
-              onPeriodChanged: (start, end) =>
-                  bloc.add(AnalyticsPeriodChanged(start: start, end: end)),
-              onExcludeWeekendsChanged: (enabled) =>
-                  bloc.add(AnalyticsExcludeWeekendsChanged(enabled)),
-              onValueToggled: (column, value) => bloc.add(
-                AnalyticsColumnValueToggled(columnKey: column, valueKey: value),
-              ),
-              onQueryChanged: (column, query) => bloc.add(
-                AnalyticsColumnQueryChanged(columnKey: column, query: query),
-              ),
-              onFiltersCleared: () => bloc.add(const AnalyticsFiltersCleared()),
-              onTableMore: () => bloc.add(const AnalyticsTableMoreRequested()),
             ),
           );
         }
@@ -342,8 +291,39 @@ class _AnalyticsDashboardView extends StatefulWidget {
 
 class _AnalyticsDashboardViewState extends State<_AnalyticsDashboardView> {
   bool _trendIsLine = false;
+  bool _exporting = false;
   AnalyticsTrendGroupBy _trendGroupBy = AnalyticsTrendGroupBy.day;
   final _sectionScroll = ScrollController();
+
+  Future<void> _exportPresentation() async {
+    final dashboard = widget.dashboard;
+    if (_exporting || dashboard == null) return;
+    setState(() => _exporting = true);
+    try {
+      final bytes = await analyticsApi.downloadPresentation(
+        dashboard: dashboard,
+        kind: widget.dashboardKind,
+        filters: widget.filters,
+      );
+      final stamp = DateFormat('dd.MM.yyyy').format(DateTime.now());
+      await downloadBytes(
+        bytes: bytes,
+        filename: '${widget.dashboardKind.title} $stamp.pptx',
+        mimeType:
+            'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      );
+      if (!mounted) return;
+      DdtToast.show(message: 'Презентация скачана', type: ToastType.success);
+    } catch (_) {
+      if (!mounted) return;
+      DdtToast.show(
+        message: 'Не удалось собрать презентацию',
+        type: ToastType.error,
+      );
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
 
   @override
   void didUpdateWidget(covariant _AnalyticsDashboardView oldWidget) {
@@ -458,8 +438,11 @@ class _AnalyticsDashboardViewState extends State<_AnalyticsDashboardView> {
           dashboardKind: widget.dashboardKind,
           section: widget.section,
           isRefreshing: widget.isRefreshing,
+          isExporting: _exporting,
+          canExport: !skeleton && widget.dashboardKind.loadsFromGoogleSheets,
           onSectionChanged: widget.onSectionChanged,
           onRefresh: widget.onRefresh,
+          onExport: _exportPresentation,
         );
 
         final dashboardScroll = CustomScrollView(
@@ -567,15 +550,21 @@ class _DashboardSectionControls extends StatelessWidget {
     required this.dashboardKind,
     required this.section,
     required this.isRefreshing,
+    required this.isExporting,
+    required this.canExport,
     required this.onSectionChanged,
     required this.onRefresh,
+    required this.onExport,
   });
 
   final AnalyticsDashboardKind dashboardKind;
   final AnalyticsSection section;
   final bool isRefreshing;
+  final bool isExporting;
+  final bool canExport;
   final ValueChanged<AnalyticsSection> onSectionChanged;
   final VoidCallback onRefresh;
+  final VoidCallback onExport;
 
   @override
   Widget build(BuildContext context) {
@@ -600,6 +589,16 @@ class _DashboardSectionControls extends StatelessWidget {
             size: 22.sp,
           ),
         ),
+        if (dashboardKind.loadsFromGoogleSheets)
+          IconButton(
+            tooltip: isExporting ? 'Сборка презентации…' : 'Скачать PowerPoint',
+            onPressed: !canExport || isExporting ? null : onExport,
+            icon: DdtIcon(
+              DdtIcons.download,
+              color: canExport ? AppColors.primary : DdtTheme.textMuted(context),
+              size: 22.sp,
+            ),
+          ),
         IconButton(
           tooltip: 'Редактировать',
           onPressed: null,
@@ -1045,6 +1044,13 @@ class _AnalyticsChartGrid extends StatelessWidget {
       final organizations = data == null
           ? const <AnalyticsCountPoint>[]
           : (data.organization.isNotEmpty ? data.organization : data.oiv);
+      final blockTrendControls = _TrendChartControls(
+        isLine: true,
+        groupBy: trendGroupBy,
+        showType: false,
+        onTypeChanged: onTrendTypeChanged,
+        onGroupChanged: onTrendGroupChanged,
+      );
       final layout = Column(
         children: [
           SizedBox(
@@ -1065,6 +1071,54 @@ class _AnalyticsChartGrid extends StatelessWidget {
                       Expanded(child: typeCard),
                     ],
                   ),
+          ),
+          gapBox,
+          _ResponsiveRow(
+            wide: wide,
+            height: pairHeight,
+            gap: gap,
+            children: [
+              card(
+                'Блоки системы',
+                plot(
+                  (charts) => AnalyticsDonutChart(points: charts.systemBlock),
+                ),
+              ),
+              card(
+                'Категории проблемы',
+                plot(
+                  (charts) =>
+                      AnalyticsDonutChart(points: charts.markingCategory),
+                ),
+              ),
+            ],
+          ),
+          gapBox,
+          SizedBox(
+            height: math.max(tallChartHeight, 420.h),
+            child: card(
+              'Категории проблемы',
+              plot(
+                (charts) => _ScrollableBarChart(
+                  points: _topCountPoints(charts.markingCategory, 20),
+                ),
+              ),
+              subtitle: 'топ-20 категорий',
+            ),
+          ),
+          gapBox,
+          SizedBox(
+            height: tallChartHeight,
+            child: AnalyticsPanel(
+              title: 'Динамика создания по блокам',
+              subtitle: 'по листу marking: ID → system_block',
+              headerTrailing: blockTrendControls,
+              child: plot(
+                (charts) => AnalyticsExecutorTrendChart(
+                  trend: charts.blockTrendFor(trendGroupBy),
+                ),
+              ),
+            ),
           ),
           gapBox,
           _ItsmExpandableBars(
@@ -1143,25 +1197,25 @@ class _AnalyticsChartGrid extends StatelessWidget {
             ],
           ),
           gapBox,
-          _ResponsiveRow(
-            wide: wide,
+          SizedBox(
             height: pairHeight,
-            gap: gap,
-            children: [
-              card(
-                'Колонка доски',
-                plot((charts) => AnalyticsBarChart(points: charts.agileColumn)),
-              ),
-              card(
-                'Динамика по дням: создание, закрытие, решение',
-                plot(
-                  (charts) => AnalyticsDailyDetailChart(
-                    buckets: charts.dailyDetail,
-                    resolutionLine: true,
-                  ),
+            child: card(
+              'Колонка доски',
+              plot((charts) => AnalyticsBarChart(points: charts.agileColumn)),
+            ),
+          ),
+          gapBox,
+          SizedBox(
+            height: tallChartHeight,
+            child: card(
+              'Динамика: создание, закрытие, среднее время решения',
+              plot(
+                (charts) => AnalyticsDailyDetailChart(
+                  buckets: charts.dailyDetail,
+                  resolutionLine: true,
                 ),
               ),
-            ],
+            ),
           ),
           gapBox,
           SizedBox(
@@ -1363,6 +1417,7 @@ class _SummarySection extends StatelessWidget {
           itsm
               ? 'Агрегаты считаются по выгрузке ITSM и активным фильтрам. '
                   'ОИВ подставляется из листа org_map_dict по полю «Организация». '
+                  'Блок системы и категория проблемы берутся из листа marking по ID заявки. '
                   'Время решения — от Created At до Completed At. SLA — Completed At не позже Resolution Target. '
                   'Комментариев, стороны ошибки и длительности ожидания клиента в выгрузке нет.'
               : 'Агрегаты пересчитываются по активным фильтрам. Скорость реакции — разница между 1-м и 2-м комментарием. '
@@ -1385,6 +1440,34 @@ class _SummarySection extends StatelessWidget {
         ),
         gap,
         if (itsm) ...[
+          panel(
+            'По блокам системы',
+            AnalyticsGroupTable(
+              nameTitle: 'Блок',
+              rows: summary.systemBlock,
+              itsmBaseUrl: baseUrl,
+              showReaction: false,
+            ),
+          ),
+          gap,
+          panel(
+            'По категориям проблем',
+            AnalyticsGroupTable(
+              nameTitle: 'Категория',
+              rows: summary.markingCategory,
+              itsmBaseUrl: baseUrl,
+              showReaction: false,
+            ),
+          ),
+          gap,
+          panel(
+            'Матрица: блок системы × категория проблемы',
+            AnalyticsCrossMatrixTable(
+              matrix: summary.blockCategoryMatrix,
+              cornerTitle: 'Блок \\ Категория',
+            ),
+          ),
+          gap,
           panel(
             'По ОИВ',
             AnalyticsGroupTable(
@@ -1543,12 +1626,14 @@ class _TrendChartControls extends StatelessWidget {
     required this.groupBy,
     required this.onTypeChanged,
     required this.onGroupChanged,
+    this.showType = true,
   });
 
   final bool isLine;
   final AnalyticsTrendGroupBy groupBy;
   final ValueChanged<bool> onTypeChanged;
   final ValueChanged<AnalyticsTrendGroupBy> onGroupChanged;
+  final bool showType;
 
   @override
   Widget build(BuildContext context) {
@@ -1593,14 +1678,16 @@ class _TrendChartControls extends StatelessWidget {
       crossAxisAlignment: WrapCrossAlignment.center,
       alignment: WrapAlignment.end,
       children: [
-        Text('Вид', style: labelStyle),
-        compactSelect(
-          width: 132,
-          summary: isLine ? 'Линия' : 'Столбцы',
-          options: typeOptions,
-          selected: {isLine ? 'line' : 'bar'},
-          onSelected: (key) => onTypeChanged(key == 'line'),
-        ),
+        if (showType) ...[
+          Text('Вид', style: labelStyle),
+          compactSelect(
+            width: 132,
+            summary: isLine ? 'Линия' : 'Столбцы',
+            options: typeOptions,
+            selected: {isLine ? 'line' : 'bar'},
+            onSelected: (key) => onTypeChanged(key == 'line'),
+          ),
+        ],
         Text('Группировка', style: labelStyle),
         compactSelect(
           width: 148,
@@ -1620,6 +1707,45 @@ class _TrendChartControls extends StatelessWidget {
           },
         ),
       ],
+    );
+  }
+}
+
+List<AnalyticsCountPoint> _topCountPoints(
+  List<AnalyticsCountPoint> points,
+  int limit,
+) {
+  final ranked = [...points]..sort((a, b) {
+    final byValue = b.value.compareTo(a.value);
+    if (byValue != 0) return byValue;
+    return a.label.compareTo(b.label);
+  });
+  return ranked.take(limit).toList();
+}
+
+class _ScrollableBarChart extends StatelessWidget {
+  const _ScrollableBarChart({required this.points});
+
+  final List<AnalyticsCountPoint> points;
+
+  @override
+  Widget build(BuildContext context) {
+    if (points.isEmpty) return const AnalyticsEmptyChart();
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = math.max(
+          constraints.maxWidth,
+          points.length * 36.0,
+        );
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: SizedBox(
+            width: width,
+            height: constraints.maxHeight,
+            child: AnalyticsBarChart(points: points),
+          ),
+        );
+      },
     );
   }
 }

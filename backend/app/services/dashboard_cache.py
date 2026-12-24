@@ -157,6 +157,5 @@ def _monotonic() -> float:
     return time.monotonic()
 
 
-krr_dashboard_cache = DashboardCache(ttl_seconds=6 * 60 * 60)
 task_dashboard_cache = DashboardCache(ttl_seconds=120)
 sheets_dashboard_cache = DashboardCache(ttl_seconds=120)

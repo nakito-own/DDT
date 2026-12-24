@@ -34,7 +34,7 @@ class AnalyticsDateBounds(BaseModel):
 
 
 class AnalyticsQueryRequest(BaseModel):
-    source: Literal["stp", "stp_itsm"] = "stp"
+    source: Literal["stp_itsm"] = "stp_itsm"
     date_column: str | None = None
     period_start: date | None = None
     period_end: date | None = None
@@ -127,6 +127,9 @@ class AnalyticsCharts(BaseModel):
     executor: list[CountPoint] = Field(default_factory=list)
     author: list[CountPoint] = Field(default_factory=list)
     executor_trend: AnalyticsExecutorTrend | None = None
+    system_block: list[CountPoint] = Field(default_factory=list)
+    marking_category: list[CountPoint] = Field(default_factory=list)
+    block_trend: dict[str, AnalyticsExecutorTrend] = Field(default_factory=dict)
 
 
 class AnalyticsGroupRow(BaseModel):
@@ -168,7 +171,12 @@ class AnalyticsSummary(BaseModel):
     completion_reason: list[AnalyticsGroupRow] = Field(default_factory=list)
     oiv: list[AnalyticsGroupRow] = Field(default_factory=list)
     organization: list[AnalyticsGroupRow] = Field(default_factory=list)
+    system_block: list[AnalyticsGroupRow] = Field(default_factory=list)
+    marking_category: list[AnalyticsGroupRow] = Field(default_factory=list)
     cross_matrix: AnalyticsCrossMatrix
+    block_category_matrix: AnalyticsCrossMatrix = Field(
+        default_factory=AnalyticsCrossMatrix
+    )
 
 
 class AnalyticsTableRow(BaseModel):
@@ -195,6 +203,8 @@ class AnalyticsTableRow(BaseModel):
     impact: str | None = None
     completion_reason: str | None = None
     itsm_category: str | None = None
+    system_block: str | None = None
+    marking_category: str | None = None
 
 
 class AnalyticsRecordsPage(BaseModel):
@@ -262,3 +272,23 @@ class AnalyticsApplicationsResponse(BaseModel):
     fetched_at: datetime
     total: int
     applications: list[AnalyticsTicket]
+
+
+class AnalyticsTrendSeries(BaseModel):
+    labels: list[str] = Field(default_factory=list)
+    created: list[int] = Field(default_factory=list)
+    closed: list[int] = Field(default_factory=list)
+
+
+class AnalyticsPresentationRequest(BaseModel):
+    title: str
+    source: Literal["stp_itsm"] = "stp_itsm"
+    spreadsheet_id: str = ""
+    sheet_name: str = ""
+    fetched_at: datetime | None = None
+    total_count: int = 0
+    filtered_count: int = 0
+    period_label: str = ""
+    kpi: AnalyticsKpi
+    charts: dict[str, list[CountPoint]] = Field(default_factory=dict)
+    trend: AnalyticsTrendSeries | None = None

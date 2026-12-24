@@ -346,6 +346,9 @@ class AnalyticsCharts {
     this.executor = const [],
     this.author = const [],
     this.executorTrend,
+    this.systemBlock = const [],
+    this.markingCategory = const [],
+    this.blockTrend = const {},
   });
 
   final Map<AnalyticsTrendGroupBy, AnalyticsTrendBuckets> trend;
@@ -370,9 +373,15 @@ class AnalyticsCharts {
   final List<AnalyticsCountPoint> executor;
   final List<AnalyticsCountPoint> author;
   final AnalyticsExecutorTrend? executorTrend;
+  final List<AnalyticsCountPoint> systemBlock;
+  final List<AnalyticsCountPoint> markingCategory;
+  final Map<AnalyticsTrendGroupBy, AnalyticsExecutorTrend> blockTrend;
 
   AnalyticsTrendBuckets trendFor(AnalyticsTrendGroupBy groupBy) =>
       trend[groupBy] ?? const AnalyticsTrendBuckets();
+
+  AnalyticsExecutorTrend blockTrendFor(AnalyticsTrendGroupBy groupBy) =>
+      blockTrend[groupBy] ?? const AnalyticsExecutorTrend();
 
   factory AnalyticsCharts.fromJson(Map<String, dynamic> json) {
     final trend = _map(json['trend']);
@@ -414,6 +423,16 @@ class AnalyticsCharts {
       executorTrend: json['executor_trend'] == null
           ? null
           : AnalyticsExecutorTrend.fromJson(_map(json['executor_trend'])),
+      systemBlock: AnalyticsCountPoint.listFromJson(json['system_block']),
+      markingCategory: AnalyticsCountPoint.listFromJson(
+        json['marking_category'],
+      ),
+      blockTrend: {
+        for (final groupBy in AnalyticsTrendGroupBy.values)
+          groupBy: AnalyticsExecutorTrend.fromJson(
+            _map(_map(json['block_trend'])[groupBy.apiKey]),
+          ),
+      },
     );
   }
 }
@@ -531,6 +550,9 @@ class AnalyticsSummary {
     this.completionReason = const [],
     this.oiv = const [],
     this.organization = const [],
+    this.systemBlock = const [],
+    this.markingCategory = const [],
+    this.blockCategoryMatrix = const AnalyticsCrossMatrix(),
   });
 
   final List<AnalyticsGroupRow> category;
@@ -542,7 +564,10 @@ class AnalyticsSummary {
   final List<AnalyticsGroupRow> completionReason;
   final List<AnalyticsGroupRow> oiv;
   final List<AnalyticsGroupRow> organization;
+  final List<AnalyticsGroupRow> systemBlock;
+  final List<AnalyticsGroupRow> markingCategory;
   final AnalyticsCrossMatrix crossMatrix;
+  final AnalyticsCrossMatrix blockCategoryMatrix;
 
   factory AnalyticsSummary.fromJson(Map<String, dynamic> json) {
     return AnalyticsSummary(
@@ -560,6 +585,11 @@ class AnalyticsSummary {
       ),
       oiv: AnalyticsGroupRow.listFromJson(json['oiv']),
       organization: AnalyticsGroupRow.listFromJson(json['organization']),
+      systemBlock: AnalyticsGroupRow.listFromJson(json['system_block']),
+      markingCategory: AnalyticsGroupRow.listFromJson(json['marking_category']),
+      blockCategoryMatrix: AnalyticsCrossMatrix.fromJson(
+        _map(json['block_category_matrix']),
+      ),
     );
   }
 }
@@ -589,6 +619,8 @@ class AnalyticsTableRow {
     this.impact,
     this.completionReason,
     this.itsmCategory,
+    this.systemBlock,
+    this.markingCategory,
   });
 
   final String id;
@@ -614,6 +646,8 @@ class AnalyticsTableRow {
   final String? impact;
   final String? completionReason;
   final String? itsmCategory;
+  final String? systemBlock;
+  final String? markingCategory;
 
   bool get isClosed => state == 'closed';
 
@@ -642,6 +676,8 @@ class AnalyticsTableRow {
       impact: json['impact'] as String?,
       completionReason: json['completion_reason'] as String?,
       itsmCategory: json['itsm_category'] as String?,
+      systemBlock: json['system_block'] as String?,
+      markingCategory: json['marking_category'] as String?,
     );
   }
 }
@@ -672,69 +708,50 @@ class AnalyticsRecordsPage {
 }
 
 enum AnalyticsDashboardKind {
-  stp,
   stpItsm,
   tasksPersonal,
-  tasksSpace,
-  krrWorks;
+  tasksSpace;
 
   bool get isTaskDashboard =>
       this == AnalyticsDashboardKind.tasksPersonal ||
       this == AnalyticsDashboardKind.tasksSpace;
 
-  bool get loadsFromGoogleSheets =>
-      this == AnalyticsDashboardKind.stp ||
-      this == AnalyticsDashboardKind.stpItsm;
+  bool get loadsFromGoogleSheets => this == AnalyticsDashboardKind.stpItsm;
 
   String get storageKey => switch (this) {
-    AnalyticsDashboardKind.stp => 'stp',
     AnalyticsDashboardKind.stpItsm => 'stp_itsm',
-    AnalyticsDashboardKind.krrWorks => 'krr',
     AnalyticsDashboardKind.tasksPersonal => 'personal',
     AnalyticsDashboardKind.tasksSpace => 'space',
   };
 
   String get title => switch (this) {
-    AnalyticsDashboardKind.stp => 'КРР МР — Аналитика СТП',
     AnalyticsDashboardKind.stpItsm =>
       'КРР МР — Аналитика СТП — export ITSM',
-    AnalyticsDashboardKind.krrWorks => 'Версии работ КРР МР',
     AnalyticsDashboardKind.tasksPersonal => 'Личные задачи',
     AnalyticsDashboardKind.tasksSpace => 'Задачи пространства',
   };
 
-  String get analyticsSource => switch (this) {
-    AnalyticsDashboardKind.stpItsm => 'stp_itsm',
-    _ => 'stp',
-  };
+  String get analyticsSource => 'stp_itsm';
 
   static AnalyticsDashboardKind fromStorage(String? value) {
     switch (value) {
-      case 'stp_itsm':
-        return AnalyticsDashboardKind.stpItsm;
       case 'personal':
         return AnalyticsDashboardKind.tasksPersonal;
       case 'space':
         return AnalyticsDashboardKind.tasksSpace;
-      case 'krr':
-        return AnalyticsDashboardKind.krrWorks;
       default:
-        return AnalyticsDashboardKind.stp;
+        return AnalyticsDashboardKind.stpItsm;
     }
   }
 
   static AnalyticsDashboardKind fromApi(String? value) {
     switch (value) {
-      case 'stp_itsm':
-        return AnalyticsDashboardKind.stpItsm;
       case 'tasks_personal':
         return AnalyticsDashboardKind.tasksPersonal;
       case 'tasks_space':
         return AnalyticsDashboardKind.tasksSpace;
-      case 'krr':
-        return AnalyticsDashboardKind.krrWorks;
       default:
-        return AnalyticsDashboardKind.stp;
+        return AnalyticsDashboardKind.stpItsm;
     }
   }
 }
@@ -754,7 +771,7 @@ class AnalyticsDashboard {
     required this.charts,
     required this.summary,
     required this.records,
-    this.dashboardKind = AnalyticsDashboardKind.stp,
+    this.dashboardKind = AnalyticsDashboardKind.stpItsm,
     this.spaceName,
   });
 

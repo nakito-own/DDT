@@ -20,32 +20,7 @@ from app.services.session_service import SessionContext
 
 logger = logging.getLogger(__name__)
 
-_ALLOWED_ACTIONS = frozenset(
-    {
-        "ApplyConversationAction",
-        "CreateAttachment",
-        "CreateItem",
-        "EndSearchSession",
-        "ExecuteSearch",
-        "FindConversation",
-        "FindFolder",
-        "FindItem",
-        "FindPeople",
-        "GetAttachment",
-        "GetCalendarFolderConfiguration",
-        "GetCalendarFolders",
-        "GetCalendarView",
-        "GetConversationItems",
-        "GetFolder",
-        "GetItem",
-        "GetSearchSuggestions",
-        "GetUserAvailabilityInternal",
-        "MoveItem",
-        "SendItem",
-        "StartSearchSession",
-        "UpdateItem",
-    }
-)
+_ACTION_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9]{0,63}$")
 
 _AUTH_FAILURE_STATUSES = {401, 440}
 
@@ -89,7 +64,7 @@ class OwaTransport:
     def forward_json(
         self, context: SessionContext, action: str, body: bytes
     ) -> tuple[int, str, bytes]:
-        if action not in _ALLOWED_ACTIONS:
+        if not _ACTION_NAME.fullmatch(action):
             raise OwaTransportError(f"Unsupported OWA action: {action}")
 
         payload = body.strip() or b"{}"

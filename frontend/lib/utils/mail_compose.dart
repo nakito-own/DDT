@@ -17,6 +17,20 @@ class MailComposeDraft {
   /// Sender name when the address is not known yet. The To field searches it.
   final String? recipientHint;
 
+  factory MailComposeDraft.toRecipient({
+    required String email,
+    required String displayName,
+  }) {
+    return MailComposeDraft(
+      to: [
+        CalendarPerson(
+          email: email.trim(),
+          displayName: displayName.trim().isEmpty ? email.trim() : displayName,
+        ),
+      ],
+    );
+  }
+
   factory MailComposeDraft.replyTo(MailMessage message) {
     final person = mailReplyRecipient(message);
     final hint = person == null ? message.sender?.trim() : null;
